@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+case "${1:-}" in
+  validate|build|local) ;;
+  *) echo "Only SAM validate, build and local commands are supported" >&2; exit 2 ;;
+esac
+unset AWS_PROFILE AWS_DEFAULT_PROFILE AWS_SESSION_TOKEN AWS_SECURITY_TOKEN
+export AWS_ACCESS_KEY_ID=local AWS_SECRET_ACCESS_KEY=local
+export AWS_CONFIG_FILE=/dev/null AWS_SHARED_CREDENTIALS_FILE=/dev/null
+export AWS_DEFAULT_REGION=us-east-1 AWS_EC2_METADATA_DISABLED=true
+export SAM_CLI_TELEMETRY=0
+export HOME="$PWD/.cache/sam-home"
+mkdir -p "$HOME"
+exec sam "$@"

@@ -1,0 +1,14 @@
+version = 0.1
+
+[default.build.parameters]
+use_container = true
+
+[default.local_start_api.parameters]
+host = "127.0.0.1"
+port = 3000
+docker_network = "winterroute-local"
+warm_containers = "LAZY"
+
+[default.local_invoke.parameters]
+docker_network = "winterroute-local"
+parameter_overrides = "FunctionTimeout=180"

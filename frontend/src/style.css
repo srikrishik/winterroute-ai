@@ -1,0 +1,7 @@
+@import "tailwindcss";
+
+body {
+  background: linear-gradient(165deg, #f7fbff, #eaf2fc);
+  color: #112946;
+  font-family: "Segoe UI", Arial, sans-serif;
+}

@@ -1,0 +1,54 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: WinterRoute AI foundation
+Parameters:
+  FunctionTimeout:
+    Type: Number
+    Default: 25
+    Description: Direct local probes override this for slow cold imports
+  LocalDatabaseEndpoint:
+    Type: String
+    Default: http://dynamodb:8000
+    Description: Used only by SAM local
+Resources:
+  OperationsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: id
+          KeyType: HASH
+  FoundationFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: python3.12
+      Architectures: [x86_64]
+      CodeUri: backend/
+      Handler: app.handlers.api.handler
+      MemorySize: 1024
+      Timeout: !Ref FunctionTimeout
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref OperationsTable
+          LOCAL_DATABASE_ENDPOINT: !Ref LocalDatabaseEndpoint
+          OPENBLAS_NUM_THREADS: '1'
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: dynamodb:GetItem
+              Resource: !GetAtt OperationsTable.Arn
+              Condition:
+                ForAllValues:StringEquals:
+                  dynamodb:LeadingKeys: [health]
+      Events:
+        Health:
+          Type: Api
+          Properties:
+            Path: /health
+            Method: get
+Outputs:
+  ApiBase:
+    Value: !Sub 'https://${ServerlessRestApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/Prod'
