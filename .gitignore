@@ -27,3 +27,7 @@ data/processed/
 data/cache/
 *.log
 .DS_Store
+
+# Local agent configuration
+.codex/
+.agents/

@@ -2,7 +2,7 @@
 
 import time
 
-from botocore.exceptions import EndpointConnectionError, ReadTimeoutError
+from botocore.exceptions import ConnectionClosedError, EndpointConnectionError, ReadTimeoutError
 
 from app.repositories.database import HOST_URL, LOCAL_TABLE, local_table
 
@@ -37,7 +37,7 @@ def initialize():
             if ensure_table(client):
                 print(f"{LOCAL_TABLE} ready at {HOST_URL}")
                 return
-        except (EndpointConnectionError, ReadTimeoutError):
+        except (ConnectionClosedError, EndpointConnectionError, ReadTimeoutError):
             # Creation may have succeeded even if the response timed out.
             if attempt == 29:
                 raise

@@ -1,6 +1,6 @@
 # WinterRoute AI
 
-Local-first winter logistics decision support for AWS Winter Hacks 2026. The Phase 1 application checks the real connection from React through Vite and AWS SAM to a Python Lambda handler and DynamoDB Local. Routing, weather and fleet planning are future phases.
+Local-first winter logistics decision support for AWS Winter Hacks 2026. The React status page checks the real connection through Vite and AWS SAM to Python Lambda and DynamoDB Local. The Phase 2 API serves Delhi–Ambala route geometry, segments, forecast snapshots, NOAA coverage and simulated logistics. See [data integration](docs/data-integration.md) for preparation and verification.
 
 ## Setup
 
@@ -25,7 +25,7 @@ bash -c 'export NVM_DIR="$HOME/.nvm"; source "$NVM_DIR/nvm.sh" && nvm use 24 && 
 
 ## Start the application
 
-In terminal 1, start the database, initialize the table and build the local backend. Validation and builds use a local-only wrapper around SAM. Rebuild and restart SAM after backend or template edits. Repeat database initialization whenever the in-memory database restarts.
+In terminal 1, start the database, initialize the table and build the local backend. Validation and builds use a local-only wrapper around SAM. Rebuild and restart SAM after backend or template edits. The initializer is idempotent. DynamoDB Local retains data on the project volume.
 
 ```bash
 docker compose up -d dynamodb
@@ -66,7 +66,7 @@ npm --prefix frontend run build
 - The database invocation should report a unique probe ID, `matched: true` and `removed: true`. It uses consistent reads and conditional writes and deletes.
 - Both HTTP checks should return status `ok`, environment `local`, database `reachable` and a fresh UTC timestamp. Missing database access should produce HTTP 503. The production build writes to `frontend/dist/`.
 
-Direct diagnostic invocations use a 180-second local timeout in `samconfig.toml` for cold imports. The API keeps its 25-second default. Check the returned JSON before recording a pass because SAM can exit successfully after a local invocation times out. If a timed-out write leaves a probe in the ephemeral database, verify its exact key and stored value before cleaning up that item.
+Direct diagnostic invocations use a 180-second local timeout in `samconfig.toml` for cold imports. The API keeps its 25-second default. Check the returned JSON before recording a pass because SAM can exit successfully after a local invocation times out. If a timed-out write leaves a probe in the local database, verify its exact key and stored value before cleaning up that item.
 
 For automated browser testing, use a Linux environment with Chromium runtime libraries. From the repository root, install the test browser once and run Playwright with SAM and DynamoDB Local running. Playwright starts Vite if it is absent.
 
@@ -85,7 +85,17 @@ Stop Vite and SAM with Ctrl+C in their respective terminals. Then run:
 docker compose down
 ```
 
-This removes the project's local container and network. The local database is intentionally ephemeral. Never store important data in it. Do not prune unrelated Docker resources.
+This removes the project containers and network and retains the named DynamoDB volume. Keep backups of any records you need.
+
+## Populate Phase 2 data
+
+See the [provider and data setup](docs/data-integration.md) for the approved NOAA snapshot, live refresh and offline modes. After publishing a snapshot and starting SAM, run:
+
+```bash
+.venv/bin/python scripts/verify_corridor.py --require-forecast
+```
+
+Omit `--require-forecast` when verifying the offline capture.
 
 ## Later deployment
 

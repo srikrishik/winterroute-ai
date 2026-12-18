@@ -13,6 +13,10 @@ def handler(event, context):
         from app.services.diagnostics import run
 
         return run(event["check"])
+    if (event.get("resource") or "").startswith("/data/"):
+        from app.handlers.data_api import data_response
+
+        return data_response(event)
     if event.get("httpMethod") != "GET" or event.get("resource") != "/health":
         return {"statusCode": 404, "body": "Not found"}
 

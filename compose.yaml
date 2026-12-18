@@ -1,8 +1,23 @@
 name: winterroute
 services:
+  dynamodb-volume:
+    image: amazon/dynamodb-local:3.1.0
+    user: "0:0"
+    entrypoint: ["chown", "1000:1000", "/data"]
+    command: []
+    network_mode: none
+    cap_drop: [ALL]
+    cap_add: [CHOWN]
+    volumes:
+      - operations:/data
   dynamodb:
     image: amazon/dynamodb-local:3.1.0
-    command: "-jar DynamoDBLocal.jar -sharedDb -inMemory"
+    command: ["-jar", "DynamoDBLocal.jar", "-sharedDb", "-dbPath", "./data"]
+    volumes:
+      - operations:/home/dynamodblocal/data
+    depends_on:
+      dynamodb-volume:
+        condition: service_completed_successfully
     ports:
       - "127.0.0.1:8000:8000"
     networks:
@@ -10,3 +25,5 @@ services:
 networks:
   local:
     name: winterroute-local
+volumes:
+  operations:

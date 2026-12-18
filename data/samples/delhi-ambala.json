@@ -1,0 +1,23 @@
+{
+  "id": "delhi-ambala",
+  "name": "Delhi–Ambala",
+  "segment_length_m": 10000,
+  "stations": ["INI0000VIDP", "INI0000VIDD", "INM00042137", "INMU0020368"],
+  "destination": {"name": "Ambala", "coordinate": [76.7767,30.3782]},
+  "hub": {"id":"HUB-001","name":"Delhi Distribution Hub","coordinate":[77.2090,28.6139]},
+  "vehicles": [
+    {"id":"VEH-001","type":"Light commercial vehicle","capacity_kg":900,"available_after_min":0},
+    {"id":"VEH-002","type":"Medium commercial vehicle","capacity_kg":1300,"available_after_min":15},
+    {"id":"VEH-003","type":"Commercial cargo vehicle","capacity_kg":1800,"available_after_min":30}
+  ],
+  "shipments": [
+    {"id":"SHP-001","weight_kg":650,"priority":"high","delivery_target_min":210},
+    {"id":"SHP-002","weight_kg":550,"priority":"high","delivery_target_min":225},
+    {"id":"SHP-003","weight_kg":500,"priority":"medium","delivery_target_min":270},
+    {"id":"SHP-004","weight_kg":450,"priority":"medium","delivery_target_min":285},
+    {"id":"SHP-005","weight_kg":400,"priority":"low","delivery_target_min":330},
+    {"id":"SHP-006","weight_kg":350,"priority":"high","delivery_target_min":240},
+    {"id":"SHP-007","weight_kg":300,"priority":"medium","delivery_target_min":300},
+    {"id":"SHP-008","weight_kg":250,"priority":"low","delivery_target_min":360}
+  ]
+}

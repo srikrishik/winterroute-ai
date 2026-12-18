@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
-Description: WinterRoute AI foundation
+Description: WinterRoute AI data integration
 Parameters:
   FunctionTimeout:
     Type: Number
@@ -43,11 +43,57 @@ Resources:
               Condition:
                 ForAllValues:StringEquals:
                   dynamodb:LeadingKeys: [health]
+            - Effect: Allow
+              Action: dynamodb:GetItem
+              Resource: !GetAtt OperationsTable.Arn
+              Condition:
+                ForAllValues:StringLike:
+                  dynamodb:LeadingKeys: ['phase2#*']
       Events:
         Health:
           Type: Api
           Properties:
             Path: /health
+            Method: get
+        Corridor:
+          Type: Api
+          Properties:
+            Path: "/data/corridor"
+            Method: get
+        Routes:
+          Type: Api
+          Properties:
+            Path: "/data/routes"
+            Method: get
+        Route:
+          Type: Api
+          Properties:
+            Path: "/data/routes/{route_id}"
+            Method: get
+        Segments:
+          Type: Api
+          Properties:
+            Path: "/data/routes/{route_id}/segments"
+            Method: get
+        Weather:
+          Type: Api
+          Properties:
+            Path: "/data/weather/{segment_id}"
+            Method: get
+        WeatherCapture:
+          Type: Api
+          Properties:
+            Path: "/data/weather-capture"
+            Method: get
+        History:
+          Type: Api
+          Properties:
+            Path: "/data/history"
+            Method: get
+        Logistics:
+          Type: Api
+          Properties:
+            Path: "/data/logistics"
             Method: get
 Outputs:
   ApiBase:
