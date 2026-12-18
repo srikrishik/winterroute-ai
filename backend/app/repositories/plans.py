@@ -9,6 +9,7 @@ import zlib
 from botocore.exceptions import ReadTimeoutError
 
 from app.repositories.phase2 import ACTIVE, MissingData, PreparedData
+from app.repositories.logistics import LogisticsStore, transaction_conflict
 
 
 class PlanConflict(RuntimeError):
@@ -96,6 +97,13 @@ class PlanStore:
             raise PlanConflict("Proposal is stale relative to the approved plan or its locks")
         if self.data.version() != proposal["snapshot_version"]:
             raise PlanConflict("A newer corridor snapshot is active")
+        revisions = []
+        logistics_revision = proposal.get("result", {}).get("logistics_revision")
+        if logistics_revision is not None:
+            logistics = LogisticsStore(self.table)
+            if logistics.revision(proposal["session"]) != logistics_revision:
+                raise PlanConflict("Logistics changed after this proposal. Generate a new proposal.")
+            revisions.append(logistics.condition(proposal["session"], logistics_revision))
         review_vehicles = self.approval_weather(proposal, root)
         if (proposal["review_required"] or review_vehicles) and not acknowledge_review:
             raise PlanConflict("Modeled review requirements at approval must be acknowledged")
@@ -115,6 +123,7 @@ class PlanStore:
                                     "ConditionExpression": "#v = :version",
                                     "ExpressionAttributeNames": {"#v": "version"},
                                     "ExpressionAttributeValues": {":version": proposal["snapshot_version"]}}},
+                *revisions,
                 {"Put": put},
                 {"Update": {
                     "TableName": self.table.name, "Key": {"id": key},
@@ -142,6 +151,8 @@ class PlanStore:
         result = proposal["result"]
         request = ProposalRequest.model_validate(result["request"])
         intelligence = Intelligence(self.data, version=proposal["snapshot_version"])
+        if result.get("logistics_input"):
+            intelligence.logistics = result["logistics_input"]
         try:
             return intelligence.approval_review(
                 request, result["optimized"]["plan"]["trips"], set(root["locked_shipment_ids"]),
@@ -161,15 +172,24 @@ class PlanStore:
         if not requested <= assigned:
             raise ValueError("Only assigned shipments may be locked")
         combined = sorted(set(approved["locked_shipment_ids"]) | requested)
-        try:
-            self.table.update_item(
-                Key={"id": self.root_key(session)}, ConditionExpression="revision = :old",
-                UpdateExpression="SET revision = :new, locked_shipment_ids = :locked, locked_at = :now",
-                ExpressionAttributeValues={":old": expected_revision, ":new": expected_revision + 1,
+        update = {
+            "Key": {"id": self.root_key(session)}, "ConditionExpression": "revision = :old",
+            "UpdateExpression": "SET revision = :new, locked_shipment_ids = :locked, locked_at = :now",
+            "ExpressionAttributeValues": {":old": expected_revision, ":new": expected_revision + 1,
                                            ":locked": combined, ":now": now_iso()},
-            )
-        except self.table.meta.client.exceptions.ConditionalCheckFailedException as exc:
-            raise PlanConflict("Plan changed while recording dispatched shipments") from exc
+        }
+        revision = approved["approved"]["result"].get("logistics_revision")
+        try:
+            if revision is None:
+                self.table.update_item(**update)
+            else:
+                logistics = LogisticsStore(self.table)
+                if logistics.revision(session) != revision:
+                    raise PlanConflict("Replan and approve the edited logistics before locking this trip")
+                self.table.meta.client.transact_write_items(TransactItems=[
+                    logistics.condition(session, revision),
+                    {"Update": {"TableName": self.table.name, **update}},
+                ])
         except ReadTimeoutError:
             # A write may have succeeded even when the response was lost.
             recovered = self.approved(session)
@@ -178,4 +198,10 @@ class PlanStore:
                     and requested <= set(recovered["locked_shipment_ids"])):
                 return recovered
             raise
+        except self.table.meta.client.exceptions.TransactionCanceledException as exc:
+            if transaction_conflict(exc):
+                raise PlanConflict("Plan or logistics changed while recording dispatched shipments") from exc
+            raise
+        except self.table.meta.client.exceptions.ConditionalCheckFailedException as exc:
+            raise PlanConflict("Plan changed while recording dispatched shipments") from exc
         return self.approved(session)

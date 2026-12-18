@@ -77,7 +77,7 @@ def hypothetical(request, routes, logistics):
     if mode == "primary_route_disruption":
         primary = min(routes, key=lambda r: (r["duration_s"], r["route_id"]))
         blocked.add(primary["route_id"])
-    if mode == "unavailable_vehicle":
+    if mode == "unavailable_vehicle" and plan["vehicles"]:
         plan["vehicles"].pop()
     if mode == "insufficient_capacity":
         for vehicle in plan["vehicles"]:

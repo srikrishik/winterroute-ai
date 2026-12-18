@@ -1,0 +1,37 @@
+import { Badge, Heading, KeyValue, Load, Panel } from '../components/UI'
+
+export default function Help({ shared }) {
+  return <>
+    <Heading section="SUPPORT" title="Help & data guide" copy="Understand the workflow, data sources, and limits behind each recommendation."/>
+    <div className="two-columns">
+      <Panel title="Operator workflow" subtitle="From corridor observation to an approved plan"><ol className="guide-list">
+        <li><a href="#routes">Inspect route intelligence</a> for forecast coverage, alternatives and modeled delay.</li>
+        <li><a href="#shipments">Set shipment targets</a> and confirm <a href="#fleet">vehicle capacities and availability</a>.</li>
+        <li><a href="#optimization">Generate a plan</a>, then check assigned counts, unassigned demand and <a href="#analytics">trade-offs</a>.</li>
+        <li><a href="#replanning">Create a live proposal</a>, acknowledge required reviews, and approve or reject explicitly. Lock dispatched trips before revising the roster.</li>
+      </ol></Panel>
+      <Panel title="Local connection" action={<a className="button" href="#status">Open diagnostics</a>}>
+        <Load resource={shared.health} label="API health">{health => <dl className="details">
+          <KeyValue label="Backend"><Badge tone="low">{health.status}</Badge></KeyValue>
+          <KeyValue label="Environment">{health.environment}</KeyValue><KeyValue label="Database">{health.database}</KeyValue>
+          <KeyValue label="Planning session">{shared.session}</KeyValue></dl>}</Load>
+        <div className="panel-note">The local planning session is stored in this browser. Use a distinct session for training or verification.</div>
+      </Panel>
+    </div>
+    <Panel title="Sources and assumptions">
+      <div className="guide-sections">
+        <section><h3>Road geometry</h3><p>Distances and baselines come from OSRM car routing using OpenStreetMap data. Truck access and vehicle restrictions need independent checks. When basemap tiles fail, interactive road geometry remains available. <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap attribution</a></p></section>
+        <section><h3>Forecast age</h3><p>Open-Meteo snapshots are refreshed by the local publisher. The browser reads the prepared snapshot. Stale forecasts trigger review and expired or missing inputs can leave an ETA incomplete. <a href="https://open-meteo.com/en/docs" target="_blank" rel="noreferrer">Open-Meteo documentation</a></p></section>
+        <section><h3>Observed winter weather</h3><p>NOAA station records cover five winter periods. Frequencies use observed hours, and coverage measures observations against expected hours. Near-road estimates have limited geographic support. <a href="https://www.ncei.noaa.gov/products/global-historical-climatology-network-hourly" target="_blank" rel="noreferrer">NOAA GHCNh</a></p></section>
+        <section><h3>Risk and optimization</h3><p>Weather bands and reductions are modeling assumptions. ETA consumes baseline travel progressively across hourly forecasts. CP-SAT enforces trip capacity and availability and treats delivery targets as soft constraints. A feasible plan may have unassigned shipments.</p></section>
+      </div>
+    </Panel>
+    <Panel title="Troubleshooting">
+      <div className="guide-sections">
+        <section><h3>Connection or missing snapshot</h3><p>Check the diagnostics screen. Ensure DynamoDB Local and SAM are running and that Vite points to the active SAM port. Publish the corridor and attach the historical bundle using the repository runbook, then reload the workbench.</p></section>
+        <section><h3>Stale or conflicting edits</h3><p>Reload logistics before editing again. If inputs changed after a proposal, create a new proposal from the latest roster. Locked trips must keep their assigned records.</p></section>
+        <section><h3>Review resources</h3><p>Use the local README and Phase 4 runbook for setup and replay verification. This project does not operate a staffed support channel.</p></section>
+      </div>
+    </Panel>
+  </>
+}

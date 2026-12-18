@@ -10,6 +10,7 @@ from app.models.corridor import Identifier, PlanningStart
 class PlanningRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    planning_session: Identifier | None = None
     planning_start: PlanningStart
     mode: Literal["live", "historical", "hypothetical"] = "live"
     scenario: Literal["favorable", "deterioration", "primary_route_disruption", "missing_forecasts",

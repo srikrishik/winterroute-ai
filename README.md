@@ -1,6 +1,6 @@
 # WinterRoute AI
 
-Local-first winter logistics decision support for AWS Winter Hacks 2026. The React status page checks the real connection through Vite and AWS SAM to Python Lambda and DynamoDB Local. The Phase 2 API serves Delhi–Ambala route geometry, segments, forecast snapshots, NOAA coverage and simulated logistics. See [data integration](docs/data-integration.md) for preparation and verification.
+Local-first winter logistics decision support for AWS Winter Hacks 2026. The React control center connects through Vite and AWS SAM to Python Lambda and DynamoDB Local. It includes route and historical maps, editable local logistics, planning, scenario simulation, and reviewed replanning. The Phase 2 API serves Delhi–Ambala route geometry, segments, forecast snapshots, NOAA coverage and simulated logistics. See [data integration](docs/data-integration.md) for preparation and verification.
 
 ## Setup
 
@@ -24,6 +24,8 @@ bash -c 'export NVM_DIR="$HOME/.nvm"; source "$NVM_DIR/nvm.sh" && nvm use 24 && 
 ```
 
 ## Start the application
+
+For the Phase 4 workbench, use port 3004 and the [Phase 4 runbook](docs/ui-integration.md). The earlier standalone smoke tests below use port 3000.
 
 In terminal 1, start the database, initialize the table and build the local backend. Validation and builds use a local-only wrapper around SAM. Rebuild and restart SAM after backend or template edits. The initializer is idempotent. DynamoDB Local retains data on the project volume.
 

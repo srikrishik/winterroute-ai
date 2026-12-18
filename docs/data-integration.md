@@ -47,7 +47,7 @@ The four corridor stations contribute 29,377 accepted input records and 18,454 u
 
 ## API and storage
 
-All routes are GET and return JSON. Data responses include a snapshot version. DynamoDB stores immutable content-versioned records and switches the active pointer after a complete write. Compression and bounded shards keep items below 400 KiB. Old publication versions are retained locally. A production retention policy and refresh identity are deferred. The Lambda has GetItem access to the health and prepared data keys. The publisher currently targets DynamoDB Local only.
+The prepared-data routes are GET and return JSON. Phase 4 adds a separate local editable logistics operation on the same API path, documented in the [workbench runbook](ui-integration.md). Data responses include a snapshot version. DynamoDB stores immutable content-versioned records and switches the active pointer after a complete write. Compression and bounded shards keep items below 400 KiB. Old publication versions are retained locally. A production retention policy and refresh identity are deferred. The Lambda has GetItem access to the health and prepared data keys. The publisher currently targets DynamoDB Local only.
 
 | Endpoint | Data |
 | --- | --- |

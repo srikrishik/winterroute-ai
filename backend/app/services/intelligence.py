@@ -8,11 +8,12 @@ from app.engines.historical import nearby_history
 from app.engines.planning import baseline, compare_options, differences, metrics, optimize, route_options
 from app.engines.scenarios import historical_weather, hypothetical, live_weather
 from app.repositories.phase2 import MissingData
+from app.repositories.logistics import LogisticsStore
 from app.services.provider import json_key
 
 
 class Intelligence:
-    def __init__(self, store, version=None, *, now=None):
+    def __init__(self, store, version=None, *, now=None, session=None):
         self.store = store
         self.version = version or store.version()
         self.now = now or datetime.now(UTC)
@@ -24,7 +25,7 @@ class Intelligence:
         self.routes.sort(key=lambda route: (route["duration_s"], route["route_id"]))
         if not self.routes:
             raise MissingData("No prepared routes")
-        self.logistics = self.get("logistics")
+        self.logistics = LogisticsStore(store.table).load(session, self.version) if session else self.get("logistics")
         self.history = self.get("intelligence-history")
         self.forecast_times = []
         self.forecast_digest = None
@@ -97,7 +98,8 @@ class Intelligence:
         options = route_options(request, self.routes, vehicles, shipments, lookup, blocked, not_before=not_before)
         ranked = {vid: compare_options(values, shipments, start) for vid, values in options.items()}
         common = {
-            "snapshot_version": self.version, "forecast_retrieved_at": self.forecast_times,
+            "snapshot_version": self.version, "logistics_revision": self.logistics.get("revision", 0),
+            "forecast_retrieved_at": self.forecast_times,
             "forecast_digest": self.forecast_digest,
             "forecast_valid_until": self.forecast_valid_until,
             "mode": request.mode, "scenario": request.scenario, "planning_start_utc": start.isoformat(),
@@ -133,6 +135,7 @@ class Intelligence:
             "baseline": {"plan": old, "metrics": old_metrics},
             "optimized": {"plan": optimized, "metrics": new_metrics},
             "review_required": any(t["review_required"] for t in current_plan["trips"]),
+            "logistics_input": self.logistics,
             "differences": differences(old_metrics, new_metrics),
             "explanations": explain_plan(optimized, new_metrics, ranked, old_metrics, old, vehicles, shipments),
             "compute_s": perf_counter() - start_clock,
@@ -140,7 +143,13 @@ class Intelligence:
         if previous is not None:
             old_trips = previous["optimized"]["plan"]["trips"]
             repriced = [reprice(t, lookup_routes, lookup, request, blocked, detail=True) for t in old_trips]
+            old_input = previous.get("logistics_input")
+            if old_input is None:
+                old_input = self.store.get(previous["snapshot_version"], "logistics")
+            changes = changed_logistics(old_input, self.logistics)
             for trip in repriced:
+                if trip["vehicle_id"] in changes["vehicles"] or set(trip["shipment_ids"]) & set(changes["shipments"]):
+                    trip["operational_conflicts"].append("logistics_inputs_changed")
                 if (not_before is not None and trip["vehicle_id"] not in locked_ids
                         and datetime.fromisoformat(trip["departure_utc"]) < self.now):
                     trip["operational_conflicts"].append("undispatched_departure_elapsed")
@@ -151,7 +160,7 @@ class Intelligence:
                 "approved_snapshot_version": previous["snapshot_version"], "existing_under_new_snapshot": current,
                 "comparison_basis": "Existing trips evaluated at their originally scheduled departure times",
                 "differences": differences(current, new_metrics),
-                "affected": affected(old_trips, repriced, maintained, lookup_routes),
+                "affected": affected(old_trips, repriced, maintained, lookup_routes, changes),
                 "compute_s": perf_counter() - start_clock,
                 "tradeoffs": explain_delta(current, new_metrics),
             }
@@ -220,9 +229,19 @@ def reprice(existing, routes, lookup, request, blocked, *, detail=False):
             "operational_conflicts": conflicts, "review_required": result["review_required"] or bool(conflicts)}
 
 
-def affected(original, reevaluated, proposed, routes):
+def changed_logistics(before, after):
+    result = {}
+    for category in ("vehicles", "shipments"):
+        first = {row["id"]: row for row in before[category]}
+        second = {row["id"]: row for row in after[category]}
+        result[category] = sorted(key for key in first.keys() | second.keys() if first.get(key) != second.get(key))
+    return result
+
+
+def affected(original, reevaluated, proposed, routes, changed_inputs=None):
     changed_routes, changed_segments, affected_scope = set(), set(), set()
-    vehicles, shipments, conflicts = set(), set(), []
+    changed_inputs = changed_inputs or {"vehicles": [], "shipments": []}
+    vehicles, shipments, conflicts = set(changed_inputs["vehicles"]), set(changed_inputs["shipments"]), []
     by_vehicle = {t["vehicle_id"]: t for t in proposed}
     old_vehicles = {t["vehicle_id"] for t in original}
 

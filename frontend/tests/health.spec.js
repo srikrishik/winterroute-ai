@@ -8,7 +8,7 @@ test('shows loading, a real SAM response, transport failure and recovery', async
     await gate
     await route.continue()
   }, { times: 1 })
-  await page.goto('/')
+  await page.goto('/#status')
   await expect(page.getByRole('heading')).toHaveText('Checking connection…')
   await expect(page.getByRole('button')).toBeDisabled()
   const check = page.waitForResponse(response => response.url().endsWith('/api/health'))

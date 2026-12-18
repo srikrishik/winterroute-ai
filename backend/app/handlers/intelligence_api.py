@@ -10,6 +10,7 @@ from app.handlers.data_api import error, respond
 from app.models.planning import Decision, LockRequest, PlanningRequest, ProposalRequest
 from app.repositories.database import operations_table
 from app.repositories.phase2 import MissingData, PreparedData
+from app.repositories.logistics import LogisticsConflict
 from app.repositories.plans import PlanConflict, PlanStore
 from app.services.intelligence import Intelligence
 from app.utils.runtime import is_local
@@ -54,7 +55,8 @@ def data_response(event):
         table = operations_table()
         if resource in STATEFUL:
             return state_response(PlanStore(table), event, resource)
-        intelligence = Intelligence(PreparedData(table))
+        if resource in (HISTORY, HOTSPOTS):
+            intelligence = Intelligence(PreparedData(table))
         if resource == HISTORY:
             return respond(200, intelligence.history | {"snapshot_version": intelligence.version})
         if resource == HOTSPOTS:
@@ -65,6 +67,9 @@ def data_response(event):
                 raise ValueError("Invalid UTC hour or winter")
             return respond(200, intelligence.hotspots(hour, winter) | {"snapshot_version": intelligence.version})
         request = body(event, PlanningRequest)
+        if request.planning_session and not is_local():
+            return error(403, "local_only", "Editable logistics is available only in local SAM")
+        intelligence = Intelligence(PreparedData(table), session=request.planning_session)
         if resource == ETA:
             return respond(200, intelligence.route_risk(request, path(event, "route_id", r"route-[0-9a-f]{20}")))
         return respond(200, intelligence.evaluate(request, run_solver=resource == SIMULATE))
@@ -72,7 +77,7 @@ def data_response(event):
         return error(400, "invalid_input", "Invalid intelligence request. Check request fields and timestamp offset.")
     except MissingData:
         return error(404, "missing_prepared_data", "Requested route, snapshot, historical bundle or plan is unavailable")
-    except PlanConflict as exc:
+    except (PlanConflict, LogisticsConflict) as exc:
         return error(409, "plan_conflict", str(exc))
     except ValueError as exc:
         return error(400, "invalid_input", str(exc))
@@ -104,15 +109,19 @@ def state_response(plans, event, resource):
         raise PlanConflict("Replanning must retain the approved planning start and relative shipment targets")
     if previous and previous["request"]["rules"] != request.rules.model_dump(mode="json"):
         raise PlanConflict("Replanning must use the approved risk parameters")
-    intelligence = Intelligence(plans.data)
+    intelligence = Intelligence(plans.data, session=request.planning_session)
     # Reserve time for human review even when the original planning start has passed.
     not_before = intelligence.now + timedelta(minutes=request.review_lead_minutes)
     result = intelligence.evaluate(request, locked=locked, previous=previous, not_before=not_before)
     if previous:
         new = result["forecast_retrieved_at"]
         old = previous["forecast_retrieved_at"]
-        if not new or (old and max(new) <= max(old)):
-            raise PlanConflict("Publish a newer forecast snapshot before replanning")
+        newer = bool(new) and (not old or max(new) > max(old))
+        logistics_changed = result["logistics_revision"] != previous.get("logistics_revision", 0)
+        restrictions_changed = any(request.model_dump()[key] != previous["request"].get(key, [])
+                                   for key in ("blocked_route_ids", "unavailable_vehicle_ids"))
+        if not (newer or logistics_changed or restrictions_changed):
+            raise PlanConflict("Replanning needs a newer forecast, revised logistics, or changed route or vehicle restrictions")
     proposed = result["optimized"]["plan"]
     if proposed["status"] not in ("FEASIBLE", "OPTIMAL") or not proposed["trips"] or (
         previous is not None and len(proposed["trips"]) == len(locked) and result["optimized"]["metrics"]["unassigned"]

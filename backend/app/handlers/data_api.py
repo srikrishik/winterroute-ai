@@ -6,16 +6,20 @@ import zlib
 from botocore.exceptions import BotoCoreError, ClientError
 from pydantic import TypeAdapter, ValidationError
 
-from app.models.corridor import PlanningStart, schedule_logistics
+from app.models.corridor import Identifier, PlanningStart, schedule_logistics
+from app.models.logistics import LogisticsEdit
+from app.repositories.logistics import LogisticsConflict, LogisticsStore
 from app.repositories.database import operations_table
 from app.repositories.phase2 import MissingData, PreparedData
 from app.services.corridor_data import with_freshness
+from app.utils.runtime import is_local
 
 ID_FORMAT = {
     "route_id": re.compile(r"route-[0-9a-f]{20}"),
     "segment_id": re.compile(r"segment-[0-9a-f]{20}"),
 }
 planning_start = TypeAdapter(PlanningStart)
+session_id = TypeAdapter(Identifier)
 RESOURCES = {
     "/data/corridor": "corridor",
     "/data/routes": "routes",
@@ -56,13 +60,34 @@ def query_start(event):
 
 def data_response(event):
     resource = RESOURCES.get(event.get("resource"))
-    if resource is None or event.get("httpMethod") != "GET":
+    editing = resource == "logistics" and event.get("httpMethod") == "PUT"
+    if resource is None or (event.get("httpMethod") != "GET" and not editing):
         return error(404, "not_found", "Endpoint not found")
     params = event.get("pathParameters") or {}
     for name, value in params.items():
         if name not in ID_FORMAT or not isinstance(value, str) or not ID_FORMAT[name].fullmatch(value):
             return error(400, "invalid_identifier", "Invalid route or segment identifier")
-    start = None
+    start, session, edit = None, None, None
+    if resource == "logistics":
+        session = (event.get("queryStringParameters") or {}).get("planning_session")
+        if editing and session is None:
+            return error(404, "not_found", "Supply a planning session to edit logistics")
+        if session is not None and not is_local():
+            return error(403, "local_only", "Editable logistics is available only in local SAM")
+        try:
+            if session is not None or editing:
+                session = session_id.validate_python(session)
+            if editing:
+                raw = event.get("body")
+                if not isinstance(raw, str) or len(raw) > 16000 or event.get("isBase64Encoded"):
+                    raise ValueError("Expected a bounded JSON logistics payload")
+                edit = LogisticsEdit.model_validate_json(raw)
+        except ValidationError as exc:
+            issues = [{"field": ".".join(map(str, issue["loc"])), "message": issue["msg"]}
+                      for issue in exc.errors(include_input=False, include_context=False, include_url=False)]
+            return respond(400, {"error": {"code": "invalid_logistics", "message": "Check the logistics fields", "issues": issues}})
+        except ValueError as exc:
+            return error(400, "invalid_logistics", str(exc))
     if resource == "logistics":
         try:
             start = query_start(event)
@@ -74,7 +99,11 @@ def data_response(event):
             version = store.version()
         except MissingData:
             return error(503, "not_prepared", "Publish a corridor snapshot first")
-        if resource == "forecast":
+        if resource == "logistics" and session is not None:
+            roster = LogisticsStore(store.table)
+            data = roster.save(session, version, edit) if edit else roster.load(session, version)
+            data = schedule_logistics(data, start)
+        elif resource == "forecast":
             data = load_forecast(store, version, params["segment_id"])
         elif resource in ("route", "segments"):
             data = store.get(version, f"{resource}#{params['route_id']}")
@@ -89,9 +118,13 @@ def data_response(event):
             if resource == "logistics":
                 data = schedule_logistics(data, start)
         return respond(200, {"snapshot_version": version, "data": data})
+    except LogisticsConflict as exc:
+        return error(409, "logistics_conflict", str(exc))
     except MissingData:
         return error(404, "record_unavailable", "Record is unavailable for this corridor snapshot")
-    except (BotoCoreError, ClientError, ValueError, RuntimeError, zlib.error, KeyError) as exc:
+    except ValueError as exc:
+        return error(400, "invalid_logistics", str(exc))
+    except (BotoCoreError, ClientError, RuntimeError, zlib.error, KeyError) as exc:
         logging.warning("Prepared data lookup failed (%s)", type(exc).__name__)
         return error(503, "storage_unavailable", "Prepared data is temporarily unavailable")
 

@@ -217,6 +217,8 @@ def metrics(plan, vehicles, shipments, start):
         for key, value in t["exposure"].items():
             exposure[key] += value
         for sid in t["shipment_ids"]:
+            if sid not in desired:
+                continue
             assigned.add(sid)
             seconds = lateness(t, desired[sid], start)
             if seconds is None:
@@ -228,7 +230,7 @@ def metrics(plan, vehicles, shipments, start):
                 weighted_late += seconds * PRIORITY[desired[sid]["priority"]]
                 missed.append({"id": sid, "lateness_s": seconds})
     capacity = sum(v["capacity_kg"] for v in vehicles)
-    load = sum(t["load_kg"] for t in trips)
+    load = sum(desired[sid]["weight_kg"] for sid in assigned)
     return {
         "vehicle_travel_s": sum(t["travel_s"] for t in trips) if all(t["travel_s"] is not None for t in trips) else None,
         "vehicle_elapsed_s": sum(t["elapsed_s"] for t in trips) if all(t["elapsed_s"] is not None for t in trips) else None,

@@ -145,6 +145,11 @@ Resources:
           Properties:
             Path: "/intelligence/plans/{session}/locks"
             Method: post
+        EditLogistics:
+          Type: Api
+          Properties:
+            Path: "/data/logistics"
+            Method: put
 Outputs:
   ApiBase:
     Value: !Sub 'https://${ServerlessRestApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/Prod'
