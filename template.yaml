@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
-Description: WinterRoute AI data integration
+Description: WinterRoute AI intelligence
 Parameters:
   FunctionTimeout:
     Type: Number
@@ -44,7 +44,7 @@ Resources:
                 ForAllValues:StringEquals:
                   dynamodb:LeadingKeys: [health]
             - Effect: Allow
-              Action: dynamodb:GetItem
+              Action: [dynamodb:GetItem, dynamodb:BatchGetItem]
               Resource: !GetAtt OperationsTable.Arn
               Condition:
                 ForAllValues:StringLike:
@@ -95,6 +95,56 @@ Resources:
           Properties:
             Path: "/data/logistics"
             Method: get
+        HistoricalIntel:
+          Type: Api
+          Properties:
+            Path: "/intelligence/history"
+            Method: get
+        Hotspots:
+          Type: Api
+          Properties:
+            Path: "/intelligence/hotspots"
+            Method: get
+        IntelligenceEta:
+          Type: Api
+          Properties:
+            Path: "/intelligence/routes/{route_id}/eta"
+            Method: post
+        CompareOptions:
+          Type: Api
+          Properties:
+            Path: "/intelligence/options"
+            Method: post
+        Simulate:
+          Type: Api
+          Properties:
+            Path: "/intelligence/simulate"
+            Method: post
+        Proposals:
+          Type: Api
+          Properties:
+            Path: "/intelligence/proposals"
+            Method: post
+        Proposal:
+          Type: Api
+          Properties:
+            Path: "/intelligence/proposals/{proposal_id}"
+            Method: get
+        Decisions:
+          Type: Api
+          Properties:
+            Path: "/intelligence/proposals/{proposal_id}/decision"
+            Method: post
+        ApprovedPlan:
+          Type: Api
+          Properties:
+            Path: "/intelligence/plans/{session}"
+            Method: get
+        PlanLocks:
+          Type: Api
+          Properties:
+            Path: "/intelligence/plans/{session}/locks"
+            Method: post
 Outputs:
   ApiBase:
     Value: !Sub 'https://${ServerlessRestApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/Prod'

@@ -100,3 +100,7 @@ Omit `--require-forecast` when verifying the offline capture.
 ## Later deployment
 
 See [deployment boundaries](docs/deployment.md) and the [roadmap](ROADMAP.md). Phase 7 requires verified AWS deployment after local testing. No cloud provisioning is included in this workflow. The target is ₹0 additional expenditure, and potentially chargeable resources require explicit approval.
+
+## Phase 3 intelligence
+
+The [intelligence runbook](docs/intelligence.md) explains how to prepare the historical bundle, call the planning and simulation endpoints, and verify local operator approvals and replanning.
