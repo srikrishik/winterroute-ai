@@ -4,10 +4,10 @@ The Phase 3 API evaluates an immutable prepared corridor snapshot. No intelligen
 
 ## Start and verify
 
-Use the Phase 2 DynamoDB Local volume and publish a corridor snapshot using the [data runbook](data-integration.md). With the Phase 2 normalized reports present, prepare the hourly historical bundle and attach it to the active snapshot. Repeat this step after publishing a new Phase 2 snapshot. It reads the existing compressed normalized reports and needs no data download.
+Use the Phase 2 DynamoDB Local volume and publish a complete corridor snapshot using the [data runbook](data-integration.md). The publisher includes the hourly historical bundle from the existing normalized reports in the same snapshot. Use the standalone preparation command below to regenerate or inspect the historical artifact locally.
 
 ```bash
-PYTHONPATH=backend .venv/bin/python scripts/prepare_intelligence.py --publish
+PYTHONPATH=backend .venv/bin/python scripts/prepare_intelligence.py
 .venv/bin/python -m pytest -q
 scripts/sam-local validate --lint
 scripts/sam-local build --use-container
@@ -27,7 +27,6 @@ For the replanning check, use the live refresh command below. The shorter weathe
 PYTHONPATH=backend .venv/bin/python scripts/publish_corridor.py --live --weather-ttl 1 \
   --capture-routes data/raw/routing/delhi-ambala.json \
   --capture-weather data/raw/weather/ambala.json
-PYTHONPATH=backend .venv/bin/python scripts/prepare_intelligence.py --publish
 .venv/bin/python scripts/verify_intelligence.py replan
 ```
 
@@ -52,7 +51,7 @@ Phase 2 endpoints remain available. Intelligence POST inputs use JSON. Read-only
 | GET `/intelligence/plans/{session}` | Current approved proposal, revision and locked shipment IDs |
 | POST `/intelligence/plans/{session}/locks` | `{"expected_revision":1,"shipment_ids":["SHP-001"]}`. Locks assigned shipments and increments the plan revision |
 
-The first five routes are stateless. The stateful endpoints return 403 outside SAM Local. All state access uses the demo session ID as scope and is currently backed by the loopback DynamoDB table. Keep it local until authentication, authorization and protected publishing are implemented and verified. Invalid requests return 400, absent prepared records return 404, revision or forecast conflicts return 409, a lack of an acceptable proposal returns 422 and a backend storage failure returns 503.
+The first five routes are stateless. The stateful endpoints return 403 outside SAM Local. The demo uses the session ID for roster and plan scope and an opaque ID for each proposal. Keep these endpoints on the loopback development stack until authentication, authorization and protected publishing are implemented and verified. Write requests require `Content-Type: application/json`. Invalid requests return 400, absent prepared records return 404, revision or forecast conflicts return 409, unsupported write content types return 415, a lack of an acceptable proposal returns 422 and a backend storage failure returns 503.
 
 Minimum request example:
 
@@ -65,6 +64,8 @@ Minimum request example:
 ```
 
 For live use choose a current or future start, with an explicit UTC offset. For hypothetical use specify a `scenario` of `favorable`, `deterioration`, `primary_route_disruption`, `missing_forecasts`, `insufficient_capacity`, `unavailable_vehicle` or `missed_targets`. Review overrides enable conditional options in the comparison. Proposal adoption has a separate required acknowledgement when applicable. An ETA without enough weather remains incomplete and ineligible. Other controls include `window_minutes` (0–360), `interval_minutes` (30–360), `blocked_route_ids`, `unavailable_vehicle_ids` and optional `rules`. Forecast source and freshness remain explicit. Operator approvals never alter the input data.
+
+Each shipment keeps its soft `delivery_target_min` and may specify a separate `delivery_deadline_min`, both relative to planning start. The conventional baseline and CP-SAT share the same mandatory deadline check. A new assignment must have a modeled arrival at or before that deadline, even for a review-required option. A soft miss contributes to lateness. A mandatory deadline with no eligible arrival can leave a shipment unassigned. Replanning and approval re-evaluate deadline conflicts. Existing dispatched commitments remain intact and a projected mandatory deadline miss is flagged for review.
 
 ## Historical methodology
 

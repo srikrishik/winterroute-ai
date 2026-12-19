@@ -53,10 +53,12 @@ export function Assignments({ result, listing, locked = [] }) {
       <Table headers={['Shipment', 'Priority', 'Soft target', 'Modeled arrival', 'Outcome']}>{shipmentList.map(s => {
         const trip = plan?.trips.find(t => t.shipment_ids.includes(s.id))
         const target = new Date(new Date(start).getTime() + s.delivery_target_min * 60000)
+        const deadline = s.delivery_deadline_min ? new Date(new Date(start).getTime() + s.delivery_deadline_min * 60000) : null
         const late = summary?.missed_targets?.find(x => x.id === s.id)
-        const label = missing.has(s.id) ? 'Unassigned' : !trip?.arrival_utc ? 'Unknown' : late ? `Late · ${minutes(late.lateness_s)}` : 'On time'
-        return <tr key={s.id}><td>{s.id}</td><td>{s.priority}</td><td>{ist(target)}</td><td>{ist(trip?.arrival_utc)}</td>
-          <td><Badge tone={label === 'On time' ? 'low' : late ? 'high' : 'unknown'}>{label}</Badge></td></tr>
+        const missed = summary?.missed_deadlines?.includes(s.id)
+        const label = missing.has(s.id) ? 'Unassigned' : missed ? 'Deadline missed' : !trip?.arrival_utc ? 'Unknown' : late ? `Late · ${minutes(late.lateness_s)}` : 'On time'
+        return <tr key={s.id}><td>{s.id}</td><td>{s.priority}</td><td>{ist(target)}{deadline && <small className="table-sub">Mandatory by {ist(deadline)}</small>}</td><td>{ist(trip?.arrival_utc)}</td>
+          <td><Badge tone={label === 'On time' ? 'low' : late || missed ? 'high' : 'unknown'}>{label}</Badge></td></tr>
       })}</Table>
     </details>}
     {missing.size > 0 && !shipmentList.length && <div className="mini-review">Unassigned: {[...missing].join(', ')}</div>}
@@ -67,6 +69,8 @@ export function Comparison({ result }) {
   if (!result?.optimized || !result?.baseline) return <Empty>Run optimization or a scenario to compare modeled outcomes.</Empty>
   const before = result.baseline.metrics, after = result.optimized.metrics
   const prior = result.replanning?.existing_under_new_snapshot
+  const deadlines = result.logistics_input?.shipments?.some(shipment => shipment.delivery_deadline_min)
+  const missed = metrics => metrics.missed_deadlines?.length || 0
   const labels = ['On time', 'Assigned', 'Unassigned']
   const series = labels.map((label, i) => ({ label, Conventional: [before.on_time, before.assigned, before.unassigned.length][i],
     Optimized: [after.on_time, after.assigned, after.unassigned.length][i] }))
@@ -91,6 +95,7 @@ export function Comparison({ result }) {
               <td className={change ? better ? 'good-change' : 'bad-change' : 'subtle'}>{change == null ? '—' : change === 0 ? 'Unchanged' : (change > 0 ? '+' : '−') + format(Math.abs(change))}</td></tr>
           })}
           <tr><td>Unassigned shipments</td><td>{before.unassigned.length}</td><td>{after.unassigned.length}</td><td>{after.unassigned.length - before.unassigned.length || 'Unchanged'}</td></tr>
+          {deadlines && <tr><td>Mandatory deadlines missed</td><td>{missed(before)}</td><td>{missed(after)}</td><td>{missed(after) - missed(before) || 'Unchanged'}</td></tr>}
           {['high_s', 'severe_s', 'unknown_traversal_s', 'unknown_untraversed_baseline_s'].map((key, i) => <tr key={key}>
             <td>{['High exposure', 'Severe exposure', 'Unknown travel', 'Unresolved baseline time'][i]}</td><td>{minutes(before.exposure[key] || 0)}</td>
             <td>{minutes(after.exposure[key] || 0)}</td><td>{(after.exposure[key] || 0) === (before.exposure[key] || 0) ? 'Unchanged' : minutes((after.exposure[key] || 0) - (before.exposure[key] || 0))}</td></tr>)}
@@ -101,7 +106,8 @@ export function Comparison({ result }) {
     {prior && <Panel title="Existing approved plan under the updated inputs" subtitle={result.replanning.comparison_basis}>
       <div className="mini-review">{result.replanning.tradeoffs}</div>
       <Table headers={['Measure', 'Existing schedule', 'Proposed']}>{metricLabels.map(([key, label, format]) =>
-        <tr key={key}><td>{label}</td><td>{format(prior[key])}</td><td>{format(after[key])}</td></tr>)}</Table>
+        <tr key={key}><td>{label}</td><td>{format(prior[key])}</td><td>{format(after[key])}</td></tr>)}
+        {deadlines && <tr><td>Mandatory deadlines missed</td><td>{missed(prior)}</td><td>{missed(after)}</td></tr>}</Table>
     </Panel>}
   </>
 }

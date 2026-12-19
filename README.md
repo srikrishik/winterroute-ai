@@ -1,6 +1,6 @@
 # WinterRoute AI
 
-Local-first winter logistics decision support for AWS Winter Hacks 2026. The React control center connects through Vite and AWS SAM to Python Lambda and DynamoDB Local. It includes route and historical maps, editable local logistics, planning, scenario simulation, and reviewed replanning. The Phase 2 API serves Delhi–Ambala route geometry, segments, forecast snapshots, NOAA coverage and simulated logistics. See [data integration](docs/data-integration.md) for preparation and verification.
+Local-first winter logistics decision support for AWS Winter Hacks 2026. The React control center connects through Vite and AWS SAM to Python Lambda and DynamoDB Local. It includes Delhi–Ambala route and historical maps, editable demo logistics, CP-SAT planning, scenario simulation and reviewed replanning. See the [data runbook](docs/data-integration.md) and [local MVP verification and demo guide](docs/mvp-verification.md).
 
 ## Setup
 
@@ -15,7 +15,7 @@ source "$NVM_DIR/nvm.sh" && nvm use 24
 npm --prefix frontend ci
 ```
 
-The development file includes the pinned Lambda dependencies and adds the test runner. OR-Tools CP-SAT uses Pandas and NumPy at runtime, so the same versions also support future offline preparation. Do not add data preparation jobs to the request path. Leaflet and Recharts are installed for later integration and are absent from the status page bundle.
+The development file includes the pinned Lambda dependencies and adds the test runner. OR-Tools CP-SAT uses Pandas and NumPy at runtime. NOAA preparation and provider refresh run separately from Lambda requests. Leaflet and Recharts power the maps and charts in the workbench.
 
 For non-interactive npm commands, initialize NVM in the same shell. For example:
 
@@ -35,7 +35,7 @@ PYTHONPATH=backend .venv/bin/python scripts/init_db.py
 scripts/sam-local validate
 scripts/sam-local validate --lint
 scripts/sam-local build --use-container
-scripts/sam-local local start-api
+scripts/sam-local local start-api --warm-containers EAGER
 ```
 
 In terminal 2, initialize native Node and start Vite.
@@ -46,7 +46,7 @@ source "$NVM_DIR/nvm.sh" && nvm use 24
 npm --prefix frontend run dev
 ```
 
-Open [the local status page](http://127.0.0.1:5173). Vite proxies `/api/health` to [SAM /health](http://127.0.0.1:3000/health). The first call can take longer while Docker pulls the runtime. If the browser times out during startup, wait for SAM and click **Retry**. A successful check shows **Backend connected**, the runtime, database and time returned by the backend. The display reflects the last explicit check. Use **Check again** to refresh it.
+Open [the local status page](http://127.0.0.1:5173/#status). Vite proxies `/api/health` to [SAM /health](http://127.0.0.1:3000/health). The first call can take longer while Docker starts the runtime. If the browser times out during startup, wait for SAM and click **Retry**. A successful check shows **Backend connected**, the runtime, database and time returned by the backend. Use **Check again** to refresh it.
 
 The defaults require no environment file. See [.env.example](.env.example) for optional Vite settings in `frontend/.env.local`. The host database address is `127.0.0.1:8000`. Inside SAM the endpoint is `http://dynamodb:8000`, configured via the SAM parameter `LocalDatabaseEndpoint`. Both SAM commands use `winterroute-local` from [samconfig.toml](samconfig.toml). Avoid overriding these settings with cloud addresses.
 
@@ -68,7 +68,7 @@ npm --prefix frontend run build
 - The database invocation should report a unique probe ID, `matched: true` and `removed: true`. It uses consistent reads and conditional writes and deletes.
 - Both HTTP checks should return status `ok`, environment `local`, database `reachable` and a fresh UTC timestamp. Missing database access should produce HTTP 503. The production build writes to `frontend/dist/`.
 
-Direct diagnostic invocations use a 180-second local timeout in `samconfig.toml` for cold imports. The API keeps its 25-second default. Check the returned JSON before recording a pass because SAM can exit successfully after a local invocation times out. If a timed-out write leaves a probe in the local database, verify its exact key and stored value before cleaning up that item.
+The local API starts its container eagerly and uses a 45-second invocation timeout for cold imports. Direct local diagnostics use 180 seconds. The template still defaults to 25 seconds for deployment. Check the returned JSON before recording a pass because SAM can exit successfully after a local invocation times out. If a timed-out write leaves a probe in the local database, verify its exact key and stored value before cleaning up that item.
 
 For automated browser testing, use a Linux environment with Chromium runtime libraries. From the repository root, install the test browser once and run Playwright with SAM and DynamoDB Local running. Playwright starts Vite if it is absent.
 

@@ -86,7 +86,7 @@ def test_editing_isolated_and_used_by_real_solver(prepared, monkeypatch):
     payload = edit(roster)
     payload["vehicles"][0]["capacity_kg"] += 25
     payload["shipments"].append(dict(id="SHP-TEST", weight_kg=25, priority="low", delivery_target_min=360))
-    put = get | {"httpMethod": "PUT", "body": json.dumps(payload)}
+    put = get | {"httpMethod": "PUT", "headers": {"Content-Type": "application/json"}, "body": json.dumps(payload)}
     assert data_api.data_response(put)["statusCode"] == 200
     assert data_api.data_response(put)["statusCode"] == 409
     saved = LogisticsStore(table).load("tester", version)
@@ -107,6 +107,7 @@ def test_validation_and_cloud_guard(prepared, monkeypatch):
     payload = edit(roster)
     payload["shipments"][0]["weight_kg"] = -2
     event = {"resource": "/data/logistics", "httpMethod": "PUT",
+             "headers": {"content-type": "Application/JSON; charset=utf-8"},
              "queryStringParameters": {"planning_session": "verify"}, "body": json.dumps(payload)}
     monkeypatch.setattr(data_api, "is_local", lambda: False)
     assert data_api.data_response(event)["statusCode"] == 403

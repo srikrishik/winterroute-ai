@@ -14,10 +14,16 @@ test('operator workflow uses the real API for editing, maps, planning and decisi
   page.on('pageerror', error => pageErrors.push(error.message))
   await page.goto(`/?session=${session}`)
   await expect(heading(page, 'Operations overview')).toBeVisible()
+  await expect(page.getByText('Available routes', { exact: true })).toBeVisible()
+  await expect(page.getByText('Not assessed', { exact: true })).toBeVisible()
   await expect(page.getByText('4,000 kg capacity', { exact: true })).toBeVisible()
   await expect(page.locator('.road-map .leaflet-overlay-pane svg path').first()).toBeVisible()
   await expect(page.getByText('Basemap unavailable · road geometry shown')).toBeVisible()
   await expect(page.locator('.weather-brief')).toBeVisible()
+  if (await page.locator('.weather-brief .badge').textContent() === 'stale') {
+    await expect(page.getByText('Forecast snapshot is stale')).toBeVisible()
+    await expect(page.locator('.route-watch .tone-low')).toHaveCount(0)
+  }
   await page.screenshot({ path: 'test-results/phase4-overview.png', fullPage: true, animations: 'disabled' })
 
   await page.getByRole('button', { name: 'Collapse sidebar' }).click()
@@ -32,8 +38,16 @@ test('operator workflow uses the real API for editing, maps, planning and decisi
   await page.getByLabel('Record ID').fill('SHP-TEST')
   await page.getByLabel('Weight (kg)').fill('50')
   await page.getByLabel('Delivery target (min)').fill('360')
+  await page.getByLabel('Mandatory deadline (min, optional)').fill('1')
   await page.getByRole('button', { name: 'Save shipment' }).click()
   await expect(page.getByRole('button', { name: 'Remove SHP-TEST' })).toBeVisible()
+  const hardDeadline = await request.post('/api/intelligence/simulate', { data: {
+    mode: 'hypothetical', scenario: 'favorable', planning_start: new Date().toISOString(), planning_session: session,
+  } })
+  expect(hardDeadline.status()).toBe(200)
+  const deadlineResult = await hardDeadline.json()
+  expect(deadlineResult.optimized.metrics.unassigned).toEqual(['SHP-TEST'])
+  expect(deadlineResult.explanations).toContain('SHP-TEST is unassigned. No eligible modeled arrival meets its mandatory deadline.')
   await page.getByRole('button', { name: 'Remove SHP-TEST' }).click()
   await page.getByRole('button', { name: 'Confirm removal' }).click()
   await expect(page.getByRole('button', { name: 'Remove SHP-TEST' })).toHaveCount(0)
@@ -140,7 +154,56 @@ test('operator workflow uses the real API for editing, maps, planning and decisi
   await nav(page, 'Help & data guide').click()
   await expect(heading(page, 'Help & data guide')).toBeVisible()
   await expect(heading(page, 'Sources and assumptions')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Weather data licence (CC BY 4.0)' })).toHaveAttribute('href', 'https://creativecommons.org/licenses/by/4.0/')
+  await expect(page.getByRole('link', { name: 'NOAA data licence (CC0 1.0)' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'OSM tile usage policy' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Fix the map' })).toBeVisible()
   expect(pageErrors).toEqual([])
+})
+
+test('cached fallback uses real local APIs with expired weather and blocked external access', async ({ page, request }) => {
+  const offline = process.env.OFFLINE_SAM_API_ORIGIN
+  test.skip(!offline, 'Point OFFLINE_SAM_API_ORIGIN at an isolated SAM instance with an expired snapshot')
+  test.setTimeout(180000)
+  const session = `offline-${Date.now()}`
+  await page.route(url => url.hostname !== '127.0.0.1', route => route.abort())
+  await page.route('**/api/**', async route => {
+    const local = new URL(route.request().url())
+    const url = new URL(local.pathname.slice(4) + local.search, offline).href
+    await route.fulfill({ response: await route.fetch({ url }) })
+  })
+  await page.goto(`/?session=${session}`)
+  await expect(heading(page, 'Operations overview')).toBeVisible()
+  await expect(page.getByText('Forecast coverage is unavailable')).toBeVisible()
+  await expect(page.locator('.weather-brief')).toHaveCount(0)
+  await expect(page.locator('.route-watch').getByText('Unknown risk', { exact: true })).toBeVisible()
+  await expect(page.getByText('Basemap unavailable · road geometry shown')).toBeVisible()
+  await expect(page.locator('.road-map .leaflet-overlay-pane svg path').first()).toBeVisible()
+  await page.getByRole('button', { name: 'Fit routes' }).click()
+  await page.screenshot({ path: 'test-results/phase5-cached-fallback.png', fullPage: true, animations: 'disabled' })
+
+  await nav(page, 'Historical weather').click()
+  await expect(heading(page, 'Winter trends')).toBeVisible()
+  await expect(page.getByRole('img', { name: /Line chart of historical/ })).toBeVisible()
+  await nav(page, 'Scenarios').click()
+  await page.getByLabel('Weather basis').selectOption('hypothetical')
+  await page.getByLabel('Disruption').selectOption('favorable')
+  const simulation = page.waitForResponse(r => r.url().endsWith('/intelligence/simulate'))
+  await page.getByRole('button', { name: 'Run scenario' }).click()
+  const result = await (await simulation).json()
+  expect(result.mode).toBe('hypothetical')
+  expect(result.optimized.metrics.assigned).toBe(8)
+  await expect(heading(page, 'Trip assignments')).toBeVisible()
+
+  await nav(page, 'Replanning').click()
+  await page.getByRole('checkbox', { name: 'Include trips requiring review' }).check()
+  const proposal = page.waitForResponse(r => r.url().endsWith('/intelligence/proposals') && r.request().method() === 'POST')
+  await page.getByRole('button', { name: 'Generate proposal' }).click()
+  expect((await proposal).status()).toBe(422)
+  await expect(page.getByText('No eligible revised allocation', { exact: false }).first()).toBeVisible()
+  const plan = await (await request.get(`${offline}/intelligence/plans/${session}`)).json()
+  expect(plan.revision).toBe(0)
+  expect(plan.approved).toBeNull()
 })
 
 test('mobile layout and real request retry', async ({ page }) => {
@@ -149,12 +212,19 @@ test('mobile layout and real request retry', async ({ page }) => {
   let release
   const gate = new Promise(resolve => { release = resolve })
   await page.route('**/api/data/routes', async route => { await gate; await route.abort() }, { times: 1 })
+  await page.route('**/api/intelligence/routes/*/eta', route => route.fulfill({
+    status: 503, json: { error: { message: 'Intelligence is temporarily unavailable' } },
+  }), { times: 1 })
   await page.goto('/?session=mobile-verification')
   await expect(page.getByText('Loading corridor map…')).toBeVisible()
   release()
   await page.locator('section').filter({ hasText: 'Road geometry and segment-level forecast exposure' })
     .getByRole('button', { name: 'Retry', exact: true }).click()
   await expect(page.locator('.road-map')).toBeVisible()
+  const assessment = page.getByRole('button', { name: 'Retry assessment' })
+  await expect(assessment).toBeVisible()
+  await assessment.click()
+  await expect(page.locator('.weather-brief')).toBeVisible()
   await page.getByRole('button', { name: 'Open navigation' }).click()
   await nav(page, 'Route intelligence').click()
   await expect(heading(page, 'Route intelligence')).toBeVisible()

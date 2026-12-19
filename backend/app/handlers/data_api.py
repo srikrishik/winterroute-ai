@@ -44,6 +44,12 @@ def error(status, code, message):
     return respond(status, {"error": {"code": code, "message": message}})
 
 
+def json_content_type(event):
+    headers = event.get("headers") or {}
+    return any(name.lower() == "content-type" and value.partition(";")[0].strip().lower() == "application/json"
+               for name, value in headers.items() if isinstance(value, str))
+
+
 def query_start(event):
     query = event.get("queryStringParameters") or {}
     raw = query.get("planning_start")
@@ -74,6 +80,8 @@ def data_response(event):
             return error(404, "not_found", "Supply a planning session to edit logistics")
         if session is not None and not is_local():
             return error(403, "local_only", "Editable logistics is available only in local SAM")
+        if editing and not json_content_type(event):
+            return error(415, "unsupported_media_type", "Send a JSON request with Content-Type: application/json")
         try:
             if session is not None or editing:
                 session = session_id.validate_python(session)

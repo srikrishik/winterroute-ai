@@ -58,11 +58,19 @@ def lateness(option, shipment, start):
     return max(0, elapsed_at(option["arrival_utc"], start) - shipment["delivery_target_min"] * 60)
 
 
+def meets_deadline(option, shipment, start):
+    deadline = shipment.get("delivery_deadline_min")
+    arrival = option["arrival_utc"]
+    return deadline is None or (arrival is not None and
+                                datetime.fromisoformat(arrival) <= start + timedelta(minutes=deadline))
+
+
 def compare_options(options, shipments, start):
     def key(option):
+        missed_deadlines = sum(PRIORITY[s["priority"]] for s in shipments if not meets_deadline(option, s, start))
         total = sum(PRIORITY[s["priority"]] * (lateness(option, s, start) or 0) for s in shipments)
         e = option["exposure"]
-        return (not option["eligible"], option["review_required"], total,
+        return (not option["eligible"], missed_deadlines, option["review_required"], total,
                 e["severe_s"], e["high_s"], e["adverse_s"], option["elapsed_s"] or float("inf"),
                 option["distance_m"], option["departure_utc"], option["route_id"])
 
@@ -114,7 +122,7 @@ def baseline(vehicles, shipments, per_vehicle, routes, start, locked=()):
         if s["id"] in locked_shipments:
             continue
         for vid in sorted(capacity):
-            if s["weight_kg"] <= capacity[vid]:
+            if s["weight_kg"] <= capacity[vid] and meets_deadline(choices[vid], s, start):
                 capacity[vid] -= s["weight_kg"]
                 selected[vid].append(s)
                 break
@@ -142,7 +150,7 @@ def optimize(vehicles, shipments, per_vehicle, start, locked=(), *, budget_s=SOL
             active = model.new_bool_var(f"trip_{len(trip_choices)}")
             local = []
             for s in shipments:
-                if s["weight_kg"] > vehicle["capacity_kg"]:
+                if s["weight_kg"] > vehicle["capacity_kg"] or not meets_deadline(option, s, start):
                     continue
                 selected = model.new_bool_var(f"assign_{len(assignment)}")
                 by_shipment[s["id"]].append(selected)
@@ -210,7 +218,7 @@ def optimize(vehicles, shipments, per_vehicle, start, locked=(), *, budget_s=SOL
 def metrics(plan, vehicles, shipments, start):
     desired = {s["id"]: s for s in shipments}
     trips = plan["trips"]
-    assigned, missed, unknown_arrivals = set(), [], []
+    assigned, missed, unknown_arrivals, missed_deadlines = set(), [], [], []
     exposure = defaultdict(float)
     on_time, late, weighted_late = 0, 0, 0
     for t in trips:
@@ -223,12 +231,16 @@ def metrics(plan, vehicles, shipments, start):
             seconds = lateness(t, desired[sid], start)
             if seconds is None:
                 unknown_arrivals.append(sid)
-            elif seconds == 0:
-                on_time += 1
             else:
-                late += seconds
-                weighted_late += seconds * PRIORITY[desired[sid]["priority"]]
-                missed.append({"id": sid, "lateness_s": seconds})
+                deadline_met = meets_deadline(t, desired[sid], start)
+                if not deadline_met:
+                    missed_deadlines.append(sid)
+                if seconds:
+                    late += seconds
+                    weighted_late += seconds * PRIORITY[desired[sid]["priority"]]
+                    missed.append({"id": sid, "lateness_s": seconds})
+                elif deadline_met:
+                    on_time += 1
     capacity = sum(v["capacity_kg"] for v in vehicles)
     load = sum(desired[sid]["weight_kg"] for sid in assigned)
     return {
@@ -236,6 +248,7 @@ def metrics(plan, vehicles, shipments, start):
         "vehicle_elapsed_s": sum(t["elapsed_s"] for t in trips) if all(t["elapsed_s"] is not None for t in trips) else None,
         "on_time": on_time, "requested": len(desired), "on_time_fraction": on_time / len(desired) if desired else None,
         "lateness_s": late, "weighted_lateness_s": weighted_late, "missed_targets": missed,
+        "missed_deadlines": sorted(missed_deadlines),
         "unassigned": sorted(desired.keys() - assigned), "assigned": len(assigned), "unknown_arrivals": unknown_arrivals,
         "load_kg": load, "fleet_capacity_kg": capacity, "utilization": load / capacity if capacity else None,
         "distance_m": sum(t["distance_m"] for t in trips), "exposure": dict(exposure),
@@ -253,6 +266,7 @@ def differences(before, after):
               "load_kg", "utilization", "distance_m", "assigned", "compute_s")
     return {name: delta(before[name], after[name]) for name in fields} | {
         "unassigned_count": delta(len(before["unassigned"]), len(after["unassigned"])),
+        "missed_deadlines": delta(len(before.get("missed_deadlines", [])), len(after.get("missed_deadlines", []))),
         "exposure": {name: delta(before["exposure"].get(name, 0), after["exposure"].get(name, 0))
                      for name in sorted(before["exposure"].keys() | after["exposure"].keys())},
     }

@@ -6,7 +6,7 @@ import { risk } from './UI'
 
 export const COLORS = { Low: '#35d59f', Moderate: '#f4ce68', High: '#ff9b5d', Severe: '#fc6b89', Unknown: '#8698af' }
 
-export default function RoadMap({ roads = [], segments = [], stations = [], selected, onSegment, hotspots = false }) {
+export default function RoadMap({ roads = [], segments = [], stations = [], selected, onSegment, hotspots = false, forecastStatus }) {
   const element = useRef(null)
   const mapRef = useRef(null)
   const fitted = useRef('')
@@ -48,12 +48,13 @@ export default function RoadMap({ roads = [], segments = [], stations = [], sele
     }
     for (const segment of segments) {
       const label = hotspots ? (segment.support === 'Unknown' ? 'Unknown' :
-        `${segment.support} support`) : risk([segment])
+        `${segment.support} support`) : forecastStatus === 'unavailable' ? 'Unknown' : risk([segment])
       const value = segment.below_1000_frequency
-      const color = hotspots ? (value == null ? COLORS.Unknown : value >= .45 ? COLORS.High : '#4dc8e5') : COLORS[label]
+      const color = hotspots ? (value == null ? COLORS.Unknown : value >= .45 ? COLORS.High : '#4dc8e5') :
+        forecastStatus === 'stale' ? COLORS.Unknown : COLORS[label]
       const path = L.geoJSON(segment.geometry, { style: { color, weight: 5, opacity: .9, dashArray: label === 'Unknown' ? '5 5' : undefined } })
       const tooltip = document.createElement('span')
-      tooltip.textContent = label
+      tooltip.textContent = forecastStatus === 'stale' ? `Stale forecast · ${label}` : label
       path.bindTooltip(tooltip).on('click', () => handler.current?.(segment.segment_id)).addTo(layer)
     }
     for (const station of stations) {
@@ -82,7 +83,7 @@ export default function RoadMap({ roads = [], segments = [], stations = [], sele
       if (key !== fitted.current) { map.fitBounds(extent, { padding: [39, 39], maxZoom: 11, animate: false }); fitted.current = key }
     }
     return () => map.removeLayer(layer)
-  }, [roads, segments, stations, selected, hotspots])
+  }, [roads, segments, stations, selected, hotspots, forecastStatus])
 
   return <div className="map-stage">
     <div className="road-map" ref={element} role="region" aria-label="Interactive map with OSRM road geometry"/>

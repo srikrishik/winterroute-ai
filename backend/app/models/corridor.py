@@ -30,6 +30,7 @@ class Shipment(BaseModel):
     weight_kg: int = Field(gt=0, strict=True)
     priority: Literal["low", "medium", "high"]
     delivery_target_min: int = Field(gt=0, strict=True)
+    delivery_deadline_min: int | None = Field(default=None, gt=0, le=10080, strict=True)
 
 
 def as_utc(timestamp: datetime) -> datetime:
@@ -66,7 +67,7 @@ class Corridor(BaseModel):
             "hub": self.hub.model_dump(mode="json"),
             "destination": self.destination.model_dump(mode="json"),
             "vehicles": [v.model_dump(mode="json") for v in self.vehicles],
-            "shipments": [s.model_dump(mode="json") for s in self.shipments],
+            "shipments": [s.model_dump(mode="json", exclude_none=True) for s in self.shipments],
             "capacity_constraint": "hard",
             "delivery_target_constraint": "soft",
             "total_capacity_kg": sum(v.capacity_kg for v in self.vehicles),
@@ -85,7 +86,10 @@ def schedule_logistics(data: dict, start: datetime | None) -> dict:
             for item in data["vehicles"]
         ],
         "shipments": [
-            {**item, "target_at": (start + timedelta(minutes=item["delivery_target_min"])).isoformat()}
+            {**item, "target_at": (start + timedelta(minutes=item["delivery_target_min"])).isoformat(), **(
+                {"deadline_at": (start + timedelta(minutes=item["delivery_deadline_min"])).isoformat()}
+                if item.get("delivery_deadline_min") is not None else {}
+            )}
             for item in data["shipments"]
         ],
     }

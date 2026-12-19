@@ -6,7 +6,7 @@ import zlib
 from botocore.exceptions import BotoCoreError, ClientError
 from pydantic import ValidationError
 
-from app.handlers.data_api import error, respond
+from app.handlers.data_api import error, json_content_type, respond
 from app.models.planning import Decision, LockRequest, PlanningRequest, ProposalRequest
 from app.repositories.database import operations_table
 from app.repositories.phase2 import MissingData, PreparedData
@@ -51,6 +51,8 @@ def data_response(event):
         return error(404, "not_found", "Endpoint not found")
     if resource in STATEFUL and not is_local():
         return error(403, "local_only", "Operator state is available only in local SAM")
+    if resource in (PROPOSALS, DECISION, LOCK) and not json_content_type(event):
+        return error(415, "unsupported_media_type", "Send a JSON request with Content-Type: application/json")
     try:
         table = operations_table()
         if resource in STATEFUL:

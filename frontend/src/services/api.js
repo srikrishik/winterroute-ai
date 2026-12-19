@@ -9,7 +9,8 @@ export class ApiError extends Error {
 }
 
 export async function request(path, { body, method = body === undefined ? 'GET' : 'POST', signal } = {}) {
-  const timeout = AbortSignal.timeout(40000)
+  // Local SAM can spend time creating a container before the handler starts.
+  const timeout = AbortSignal.timeout(60000)
   const response = await fetch(BASE + path, {
     method, signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     headers: body === undefined ? {} : { 'Content-Type': 'application/json' },

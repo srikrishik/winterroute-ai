@@ -5,7 +5,7 @@ from time import perf_counter
 
 from app.engines.eta import evaluate_route
 from app.engines.historical import nearby_history
-from app.engines.planning import baseline, compare_options, differences, metrics, optimize, route_options
+from app.engines.planning import baseline, compare_options, differences, meets_deadline, metrics, optimize, route_options
 from app.engines.scenarios import historical_weather, hypothetical, live_weather
 from app.repositories.phase2 import MissingData
 from app.repositories.logistics import LogisticsStore
@@ -115,20 +115,22 @@ class Intelligence:
         old = baseline(vehicles, shipments, options, self.routes, start, locked)
         optimized = optimize(vehicles, shipments, options, start, locked)
         lookup_routes = {r["route_id"]: r for r in self.routes}
+        by_shipment = {s["id"]: s for s in shipments}
+
+        def price(trip, *, detail=False):
+            return reprice(trip, lookup_routes, lookup, request, blocked, detail=detail, shipments=by_shipment)
+
         locked_ids = {t["vehicle_id"] for t in locked}
         maintained = [
-            t if t["vehicle_id"] in locked_ids else reprice(t, lookup_routes, lookup, request, blocked, detail=True)
+            t if t["vehicle_id"] in locked_ids else price(t, detail=True)
             for t in optimized["trips"]
         ]
         optimized["trips"] = maintained
 
-        def reevaluate(plan_trips):
-            return [reprice(t, lookup_routes, lookup, request, blocked) for t in plan_trips]
-
-        old_metrics = metrics({**old, "trips": reevaluate(old["trips"])}, vehicles, shipments, start) if locked else metrics(
+        old_metrics = metrics({**old, "trips": [price(t) for t in old["trips"]]}, vehicles, shipments, start) if locked else metrics(
             old, vehicles, shipments, start)
         current_plan = {**optimized, "trips": [
-            reprice(t, lookup_routes, lookup, request, blocked) if t["vehicle_id"] in locked_ids else t for t in maintained
+            price(t) if t["vehicle_id"] in locked_ids else t for t in maintained
         ]}
         new_metrics = metrics(current_plan, vehicles, shipments, start)
         result = common | {
@@ -137,12 +139,12 @@ class Intelligence:
             "review_required": any(t["review_required"] for t in current_plan["trips"]),
             "logistics_input": self.logistics,
             "differences": differences(old_metrics, new_metrics),
-            "explanations": explain_plan(optimized, new_metrics, ranked, old_metrics, old, vehicles, shipments),
+            "explanations": explain_plan(optimized, new_metrics, ranked, old_metrics, old, vehicles, shipments, start),
             "compute_s": perf_counter() - start_clock,
         }
         if previous is not None:
             old_trips = previous["optimized"]["plan"]["trips"]
-            repriced = [reprice(t, lookup_routes, lookup, request, blocked, detail=True) for t in old_trips]
+            repriced = [price(t, detail=True) for t in old_trips]
             old_input = previous.get("logistics_input")
             if old_input is None:
                 old_input = self.store.get(previous["snapshot_version"], "logistics")
@@ -180,17 +182,20 @@ class Intelligence:
 
     def approval_review(self, request, trips, locked_shipments):
         """Reassess the exact proposed trips using the decision clock."""
-        lookup, blocked, _ = self.scenario(request)
+        lookup, blocked, logistics = self.scenario(request)
         expiry = self.forecast_valid_until
         if not expiry or self.now > datetime.fromisoformat(expiry):
             raise ValueError("The proposal forecast has expired")
         routes = {r["route_id"]: r for r in self.routes}
+        shipments = {s["id"]: s for s in logistics.get("shipments", [])}
         flags = []
         for trip in trips:
             committed = bool(locked_shipments & set(trip["shipment_ids"]))
             if not committed and datetime.fromisoformat(trip["departure_utc"]) < self.now:
                 raise ValueError("A proposed departure has already passed")
-            assessed = reprice(trip, routes, lookup, request, blocked)
+            assessed = reprice(trip, routes, lookup, request, blocked, shipments=shipments)
+            if not committed and "mandatory_deadline_missed" in assessed["operational_conflicts"]:
+                raise ValueError("A proposed trip no longer meets a mandatory shipment deadline")
             if not committed and (assessed["arrival_utc"] is None or assessed["operational_conflicts"]):
                 raise ValueError("A proposed trip is no longer eligible under the available forecast")
             if assessed["review_required"]:
@@ -198,7 +203,7 @@ class Intelligence:
         return flags
 
 
-def reprice(existing, routes, lookup, request, blocked, *, detail=False):
+def reprice(existing, routes, lookup, request, blocked, *, detail=False, shipments=None):
     rid = existing["route_id"]
     depart = datetime.fromisoformat(existing["departure_utc"])
     waiting = max(0, (depart - request.planning_start).total_seconds())
@@ -214,6 +219,11 @@ def reprice(existing, routes, lookup, request, blocked, *, detail=False):
                     "unknown_untraversed_baseline_s": existing["baseline_s"],
                 }}
     result = evaluate_route(routes[rid], depart, lookup, request.rules, detail=detail)
+    if result["arrival_utc"] is not None and shipments and any(
+        not meets_deadline(result, shipments[sid], request.planning_start) for sid in existing["shipment_ids"]
+        if sid in shipments
+    ):
+        conflicts.append("mandatory_deadline_missed")
     if detail:
         result["segment_summaries"] = {
             row["segment_id"]: {
@@ -284,7 +294,7 @@ def explain_route(best, alternatives):
     compared = sum(o["eligible"] for o in alternatives)
     return (f"{best['route_id']} leaves at {best['departure_utc']} after {best['waiting_s']/60:.1f} min waiting. "
             f"Modeled delay is {best['weather_delay_s']/60:.1f} min. Ranked against {compared} other eligible options "
-            "using review, priority-weighted lateness, exposure, elapsed time and distance.")
+            "using deadlines, review, priority-weighted lateness, exposure, elapsed time and distance.")
 
 
 def explain_delta(before, after):
@@ -293,7 +303,7 @@ def explain_delta(before, after):
             f"{before['assigned']} to {after['assigned']}.")
 
 
-def explain_plan(plan, result, options, reference, baseline_plan, vehicles, shipments):
+def explain_plan(plan, result, options, reference, baseline_plan, vehicles, shipments, start):
     messages = [explain_delta(reference, result)]
     baseline_by_vehicle = {t["vehicle_id"]: t for t in baseline_plan["trips"]}
     for t in plan["trips"]:
@@ -319,6 +329,8 @@ def explain_plan(plan, result, options, reference, baseline_plan, vehicles, ship
                             f"Modeled elapsed time changes by {difference:+.1f} min, including waiting.")
     for item in result["missed_targets"]:
         messages.append(f"{item['id']} misses its soft target by {item['lateness_s']/60:.1f} modeled minutes.")
+    for sid in result["missed_deadlines"]:
+        messages.append(f"Committed shipment {sid} is modeled to miss its mandatory deadline. Review the dispatched trip.")
     for shipment in shipments:
         sid = shipment["id"]
         if sid not in result["unassigned"]:
@@ -330,6 +342,8 @@ def explain_plan(plan, result, options, reference, baseline_plan, vehicles, ship
             why = "No available vehicle has enough capacity for this shipment."
         elif not any(o["eligible"] for vid in fitting for o in options[vid]):
             why = "No vehicle that can carry it has an eligible route and departure."
+        elif not any(o["eligible"] and meets_deadline(o, shipment, start) for vid in fitting for o in options[vid]):
+            why = "No eligible modeled arrival meets its mandatory deadline."
         else:
             why = "The modeled allocation left it unassigned under capacity, locks and service priorities."
         messages.append(f"{sid} is unassigned. {why}")

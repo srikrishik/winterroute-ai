@@ -17,6 +17,11 @@ def live_weather(records, now):
         values = {name: series for name, series in hourly.items() if name not in ("time", "data_type")}
         provenance = {k: item.get(k) for k in ("source", "freshness", "retrieved_at", "grid_coordinate",
                                                "requested_coordinate", "attribution")}
+        retrieved = datetime.fromisoformat(item["retrieved_at"])
+        provenance["fresh_until"] = (retrieved + timedelta(seconds=item["ttl_s"])).isoformat()
+        provenance["expires_at"] = min(
+            retrieved + timedelta(seconds=item["stale_limit_s"]), datetime.fromisoformat(hourly["time"][-1]),
+        ).isoformat()
         for n, stamp in enumerate(hourly["time"]):
             index[key, datetime.fromisoformat(stamp)] = {
                 **provenance, "data_type": "forecast", **{key: series[n] for key, series in values.items()},

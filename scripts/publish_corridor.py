@@ -9,15 +9,25 @@ from pathlib import Path
 
 import httpx
 
+from app.engines.risk import FIELDS, valid_value
 from app.models.corridor import Corridor
 from app.repositories.database import HOST_URL, local_table
-from app.repositories.phase2 import PreparedData
-from app.services.corridor_data import route_records
+from app.repositories.phase2 import MissingData, PreparedData
+from app.services.corridor_data import route_records, with_freshness
 from app.services.provider import ProviderClient, ProviderError
 from app.services.routing import ATTRIBUTION as ROUTING_ATTRIBUTION, OSRM_URL, get_routes, parse_routes
 from app.services.weather import ATTRIBUTION as WEATHER_ATTRIBUTION, WEATHER_URL, get_forecasts, parse_forecast
 
+if __package__:
+    from .prepare_intelligence import prepare as prepare_intelligence
+else:
+    from prepare_intelligence import prepare as prepare_intelligence
+
 USER_AGENT = "WinterRoute-AI/0.2 (https://github.com/srikrishik/winterroute-ai)"
+
+
+class RefreshUnavailable(RuntimeError):
+    pass
 
 
 def capture_time(path):
@@ -76,6 +86,50 @@ def read_weather_capture(file, destination):
             "source": "manual_capture", "freshness": "historical_capture"}
 
 
+def usable_forecast(record, now):
+    hourly = with_freshness(record, now=now).get("hourly", {})
+    current_hour = now.replace(minute=0, second=0, microsecond=0)
+    return any(
+        datetime.fromisoformat(stamp) >= current_hour
+        and any(valid_value(field, hourly[field][index]) is not None for field in FIELDS if field in hourly)
+        for index, stamp in enumerate(hourly.get("time", []))
+    )
+
+
+def publish_snapshot(store, records, history_bundle, *, live, now):
+    """Publish a complete version or leave the prior pointer untouched."""
+    try:
+        active = store.version()
+    except MissingData:
+        active = None
+    locations = {f"forecast#{item['id']}": item["requested_coordinate"]
+                 for item in records["weather-index"].values()}
+    forecast_records = {key: records.get(key, {"requested_coordinate": point, "freshness": "unavailable",
+                                               "reason": "forecast_not_prepared"})
+                        for key, point in locations.items()}
+    available = {key for key, record in forecast_records.items() if usable_forecast(record, now)}
+    if live and not available:
+        raise RefreshUnavailable("No usable weather refresh. Existing publication unchanged.")
+
+    if active and (not live or len(available) < len(locations)):
+        prior_index = store.get(active, "weather-index")
+        prior_keys = {f"forecast#{item['id']}" for item in prior_index.values()}
+        keys = prior_keys & (locations.keys() - available) if live else prior_keys
+        for key in sorted(keys):
+            try:
+                cached = with_freshness(store.get(active, key), now=now)
+            except MissingData:
+                continue
+            if not usable_forecast(cached, now):
+                continue
+            if not live:
+                raise RefreshUnavailable("Usable weather is already published. Existing publication unchanged.")
+            forecast_records[key] = {**cached, "source": "cache"}
+
+    complete = {**records, **forecast_records, "intelligence-history": history_bundle()}
+    return store.publish(complete), complete
+
+
 def main():
     args_parser = ArgumentParser(description=__doc__)
     args_parser.add_argument("--config", type=Path, default=Path("data/samples/delhi-ambala.json"))
@@ -132,13 +186,22 @@ def main():
                                  ttl=args.weather_ttl, stale_limit=args.weather_max_age)
 
         records = prepare_records(corridor, route_response, history, weather, archive)
-        version = PreparedData(local_table(HOST_URL, read_timeout=20)).publish(records)
+        store = PreparedData(local_table(HOST_URL, read_timeout=20))
+        try:
+            version, records = publish_snapshot(
+                store, records,
+                lambda: prepare_intelligence(args.history.parent, corridor.stations, metadata=history),
+                live=args.live, now=datetime.now(UTC),
+            )
+        except RefreshUnavailable as exc:
+            raise SystemExit(str(exc)) from None
         print(f"Published {corridor.id} ({version}), {len(records)} records")
         for route in records["routes"]["routes"]:
             print(route["id"], route["distance_m"], route["duration_s"], route["segment_count"],
                   route["reconciliation"])
         forecasts = [data for key, data in records.items() if key.startswith("forecast#")]
-        available = [item for item in forecasts if "hourly" in item]
+        now = datetime.now(UTC)
+        available = [with_freshness(item, now=now) for item in forecasts if usable_forecast(item, now)]
         print("Routing source:", route_response["source"])
         print(f"Forecast locations: {len(available)}/{len(forecasts)} available, "
               f"{len({tuple(item['grid_coordinate']) for item in available})} distinct returned grid points")

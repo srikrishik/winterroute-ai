@@ -11,7 +11,7 @@ docker compose up -d dynamodb
 PYTHONPATH=backend .venv/bin/python scripts/init_db.py
 scripts/sam-local validate --lint
 scripts/sam-local build --use-container
-scripts/sam-local local start-api --port 3004 --skip-pull-image
+scripts/sam-local local start-api --port 3004 --warm-containers EAGER --skip-pull-image
 ```
 
 Run Vite in another terminal and open [the control center](http://127.0.0.1:5173).
@@ -24,17 +24,17 @@ SAM_API_ORIGIN=http://127.0.0.1:3004 npm --prefix frontend run dev
 
 Use `/#status` for the original health diagnostic. The local dispatch session is generated in the browser. Use `?session=my-verification` for an isolated exercise. These IDs are scopes for local data and do not provide authentication. If tiles are unavailable, the map keeps the routes and shows the geometry-only view. To start without requesting tiles, set `VITE_MAP_TILES_URL=off`.
 
-If data is missing, follow the [data integration runbook](data-integration.md). After replenishing forecasts, attach the historical bundle to the newly published snapshot using `PYTHONPATH=backend .venv/bin/python scripts/prepare_intelligence.py --publish`. The dashboard shows stale, expired and missing forecast states. Review-required options need explicit eligibility selection when planning and acknowledgement at approval.
+If data is missing, follow the [data integration runbook](data-integration.md). The publisher activates forecast and historical data together. The dashboard shows stale, expired and missing forecast states. It labels unassessed routes and uses a neutral map overlay for stale risk. If the route assessment request fails, geometry remains available while the operator retries the assessment. Review-required options need explicit eligibility selection when planning and acknowledgement at approval.
 
 ## Session logistics and plan integrity
 
 - `GET /data/logistics` returns the immutable prepared roster. Its optional `planning_start` continues to accept an offset-aware timestamp.
 - `GET /data/logistics?planning_session={id}` returns the editable roster, its revision and validated demand and capacity totals. This local-only route defaults to revision zero and the prepared records until the first edit.
-- `PUT /data/logistics?planning_session={id}` replaces the session's bounded fleet and shipment lists. Supply `expected_revision` and the complete `vehicles` and `shipments` arrays. The hub, destination and geographic scope remain fixed. Required integer capacities and weights must be positive and within the supported planning bounds. IDs must be distinct, shipment priorities must be supported, and availability and delivery times remain relative to planning start.
+- `PUT /data/logistics?planning_session={id}` replaces the session's bounded fleet and shipment lists. Supply `expected_revision` and the complete `vehicles` and `shipments` arrays. The hub, destination and geographic scope remain fixed. Required integer capacities and weights must be positive and within the supported planning bounds. IDs must be distinct and shipment priorities must be supported. Times are minutes relative to planning start. Use `delivery_target_min` for the soft target and optionally `delivery_deadline_min` for a mandatory deadline. Clear the mandatory deadline by omitting it or sending `null` in the replacement row.
 - The ETA, options and simulation inputs can carry the same optional `planning_session`. Their fleet-dependent calculations consume the effective roster. ETA travel time itself uses road and forecast data. Simulations remain read-only and clearly labelled.
 - A proposal freezes the logistics inputs used to compute it. A logistics edit preserves prior approved records. Replanning can be triggered by a revised roster or changed restrictions as well as a newer forecast. A transaction checks the current snapshot, plan and logistics revisions when approving. A stale proposal returns HTTP 409 and must be regenerated.
 - Lock one assigned shipment to preserve the whole dispatched trip. A roster write checks the plan revision in the same transaction and rejects vehicle or shipment changes on a locked trip. Locking an already edited roster requires replanning and approval first. Replanning flags elapsed departures and changed commitments in the previous schedule.
-- All session reads and state-changing operations are local-only. No cloud write permissions have been granted.
+- All session reads and state-changing operations are local-only. State-changing requests require `Content-Type: application/json`.
 
 ## Phase 4 acceptance checklist
 

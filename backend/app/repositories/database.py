@@ -32,7 +32,7 @@ def local_table(endpoint: str, *, read_timeout: int = 3):
 @cache
 def operations_table():
     if is_local():
-        return local_table(os.environ["LOCAL_DATABASE_ENDPOINT"])
+        return local_table(os.environ["LOCAL_DATABASE_ENDPOINT"], read_timeout=8)
     # Refuse accidental host execution with a default profile.
     if not os.environ.get("AWS_LAMBDA_FUNCTION_NAME") or "AWS_SAM_LOCAL" in os.environ:
         raise RuntimeError("A Lambda runtime is required")

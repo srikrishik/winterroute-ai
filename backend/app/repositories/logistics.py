@@ -54,7 +54,7 @@ class LogisticsStore:
         current = self.load(session, version)
         if current["revision"] != edit.expected_revision:
             raise LogisticsConflict("Logistics changed. Reload before saving.")
-        next_rows = edit.model_dump(exclude={"expected_revision"})
+        next_rows = edit.model_dump(exclude={"expected_revision"}, exclude_none=True)
         if current["hub"]["id"] in {row["id"] for rows in next_rows.values() for row in rows}:
             raise ValueError("Vehicle and shipment IDs cannot duplicate the hub ID")
         plan = PlanStore(self.table).approved(session)

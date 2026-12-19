@@ -1,4 +1,4 @@
-"""Publish the compact Phase 3 historical bundle from Phase 2 normalized reports."""
+"""Prepare the compact historical intelligence bundle from normalized NOAA reports."""
 
 import argparse
 from datetime import timedelta
@@ -7,13 +7,17 @@ import json
 from pathlib import Path
 
 from app.engines.historical import REPLAY_DAY, station_hour_bins, summarize_station
-from app.repositories.database import HOST_URL, local_table
-from app.repositories.phase2 import PreparedData
-from prepare_history import winters
+from app.models.corridor import Corridor
+
+if __package__:
+    from .prepare_history import winters
+else:
+    from prepare_history import winters
 
 
-def prepare(processed, ids):
-    metadata = json.loads((processed / "historical-coverage.json").read_text())
+def prepare(processed, ids, *, metadata=None):
+    if metadata is None:
+        metadata = json.loads((processed / "historical-coverage.json").read_text())
     observed = {s["station_id"]: s for s in metadata["stations"]}
     expected = [start + timedelta(hours=index) for start, end in winters().values()
                 for index in range((end - start) // timedelta(hours=1))]
@@ -38,14 +42,9 @@ def prepare(processed, ids):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--processed", type=Path, default=Path("data/processed"))
-    parser.add_argument("--publish", action="store_true")
+    parser.add_argument("--config", type=Path, default=Path("data/samples/delhi-ambala.json"))
     args = parser.parse_args()
-    if args.publish:
-        store = PreparedData(local_table(HOST_URL, read_timeout=20))
-        version = store.version()
-        stations = store.get(version, "corridor")["stations"]
-    else:
-        stations = ["INI0000VIDP", "INI0000VIDD", "INMU0020368", "INM00042137"]
+    stations = Corridor.model_validate_json(args.config.read_text()).stations
     bundle = prepare(args.processed, stations)
     for station in bundle["stations"]:
         hour = station["utc_hours"]["3"]
@@ -58,9 +57,6 @@ def main():
         ])
     target = args.processed / "phase3-history.json"
     target.write_text(json.dumps(bundle, separators=(",", ":"), ensure_ascii=False, allow_nan=False))
-    if args.publish:
-        store.put(version, "intelligence-history", bundle)
-        print("Published historical intelligence for snapshot", version)
 
 
 if __name__ == "__main__":

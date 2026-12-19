@@ -3,11 +3,12 @@ import { pathWith, request, num } from '../services/api'
 import Glyph from '../components/Glyph'
 import { Badge, Empty, Feedback, Heading, Load, Metric, Panel, Table } from '../components/UI'
 
-const EMPTY_SHIPMENT = { id: '', weight_kg: '', priority: 'medium', delivery_target_min: '' }
+const EMPTY_SHIPMENT = { id: '', weight_kg: '', priority: 'medium', delivery_target_min: '', delivery_deadline_min: '' }
 const EMPTY_VEHICLE = { id: '', type: '', capacity_kg: '', available_after_min: 0 }
 const bare = {
   vehicles: row => ({ id: row.id, type: row.type, capacity_kg: Number(row.capacity_kg), available_after_min: Number(row.available_after_min) }),
-  shipments: row => ({ id: row.id, weight_kg: Number(row.weight_kg), priority: row.priority, delivery_target_min: Number(row.delivery_target_min) }),
+  shipments: row => ({ id: row.id, weight_kg: Number(row.weight_kg), priority: row.priority, delivery_target_min: Number(row.delivery_target_min),
+    ...(row.delivery_deadline_min ? { delivery_deadline_min: Number(row.delivery_deadline_min) } : {}) }),
 }
 
 export default function Management({ shared, kind }) {
@@ -72,6 +73,7 @@ export default function Management({ shared, kind }) {
                 <label>Weight (kg)<input type="number" required min="1" max="100000" value={editor.row.weight_kg} onChange={e => update('weight_kg', e.target.value)}/></label>
                 <label>Priority<select value={editor.row.priority} onChange={e => update('priority', e.target.value)}><option>low</option><option>medium</option><option>high</option></select></label>
                 <label>Delivery target (min)<input type="number" required min="1" max="10080" value={editor.row.delivery_target_min} onChange={e => update('delivery_target_min', e.target.value)}/></label>
+                <label>Mandatory deadline (min, optional)<input type="number" min="1" max="10080" value={editor.row.delivery_deadline_min ?? ''} onChange={e => update('delivery_deadline_min', e.target.value)}/></label>
               </>}
             </div>}
             <Feedback error={error}/>
@@ -83,10 +85,11 @@ export default function Management({ shared, kind }) {
         <Panel title={fleet ? 'Vehicle roster' : 'Shipment roster'} subtitle="Edits affect new plans. Locked trips retain all vehicle and shipment commitments."
           action={<Badge tone="violet">Simulated</Badge>}>
           {!rows.length ? <Empty>No {kind} in this session. Add a record to continue.</Empty> :
-            <Table headers={fleet ? ['ID', 'Type', 'Capacity', 'Available after', 'Actions'] : ['ID', 'Weight', 'Priority', 'Soft target', 'Actions']}>
+            <Table headers={fleet ? ['ID', 'Type', 'Capacity', 'Available after', 'Actions'] : ['ID', 'Weight', 'Priority', 'Soft target / deadline', 'Actions']}>
               {rows.map(row => <tr key={row.id}><td><strong>{row.id}</strong></td>
                 {fleet ? <><td>{row.type}</td><td>{num(row.capacity_kg)} kg</td><td>{num(row.available_after_min)} min</td></> :
-                  <><td>{num(row.weight_kg)} kg</td><td><Badge tone={row.priority}>{row.priority}</Badge></td><td>{num(row.delivery_target_min)} min</td></>}
+                  <><td>{num(row.weight_kg)} kg</td><td><Badge tone={row.priority}>{row.priority}</Badge></td><td>{num(row.delivery_target_min)} min
+                    {row.delivery_deadline_min && <small className="table-sub">Mandatory by {num(row.delivery_deadline_min)} min</small>}</td></>}
                 <td><div className="cell-actions">{protectedIds.has(row.id) ? <Badge tone="moderate">Locked trip</Badge> :
                   <><button className="button compact" type="button" aria-label={`Edit ${row.id}`} onClick={() => open(roster, row)}>Edit</button>
                     <button className="button compact ghost" type="button" aria-label={`Remove ${row.id}`} onClick={() => open(roster, row, true)}>Remove</button></>}</div></td>
