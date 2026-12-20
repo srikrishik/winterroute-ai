@@ -10,7 +10,7 @@
 | Demo video | Add the public or unlisted YouTube URL after recording and upload |
 | AWS environment shown | AWS SAM CLI with Python Lambda and DynamoDB Local |
 | Deployment scope | Local AWS demonstration |
-| AI coding tools | OpenAI Codex in VS Code. Confirm the list with the participant before submission. |
+| AI coding tools | OpenAI Codex in VS Code and ChatGPT. |
 
 The event closes at the end of December 20, 2026 IST (18:30 UTC). The entry includes a public GitHub repository, a short writeup, and a public or unlisted YouTube video under three minutes. The event accepts an AWS SAM CLI demo that shows the application working. [Event overview and deadline](https://www.wemakedevs.org/aws/winter) · [Official rules](https://www.wemakedevs.org/aws/winter/rules)
 
@@ -20,7 +20,7 @@ Small dispatch teams can lose delivery time when winter fog hits a highway durin
 
 The control center combines road routes from OpenStreetMap and FOSSGIS OSRM, recent Open-Meteo forecasts when available, and five winters of NOAA station observations. It separates forecast risk from historical station coverage. A Python model estimates segment travel times, and Google OR-Tools CP-SAT allocates simulated shipments subject to vehicle capacity, availability and mandatory deadlines. The workbench compares the conventional and optimized results on the same inputs and shows modeled lateness, exposure and unassigned shipments. A reviewer decides whether a proposed revision becomes active.
 
-The demonstrated application runs Python Lambda locally through AWS SAM CLI and persists snapshots, dispatch records and plan decisions in DynamoDB Local. The video demonstrates the local AWS workflow. ETA and delivery counts are model estimates. The fleet, shipments and named disruption are simulated. I used OpenAI Codex in VS Code to assist with development and testing.
+The demonstrated application runs Python Lambda locally through AWS SAM CLI and persists snapshots, dispatch records and plan decisions in DynamoDB Local. The video demonstrates the local AWS workflow. ETA and delivery counts are model estimates. The fleet, shipments and named disruption are simulated. OpenAI Codex was used for AI-assisted development, implementation, debugging and testing. ChatGPT was used for project planning, architectural guidance, troubleshooting and documentation. I directed the development process, made project decisions and tested the resulting application.
 
 Data credits are in the [data runbook](data-integration.md). See the [README](../README.md) for setup and the [model methodology](intelligence.md) for assumptions.
 

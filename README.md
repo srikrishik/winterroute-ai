@@ -102,3 +102,18 @@ Stop Vite and SAM with Ctrl+C, then run `docker compose down`. The named DynamoD
 - The demo roster and hypothetical disruptions are simulated. Modeled on-time counts and travel-time estimates depend on input coverage, the speed model and solver candidates. The app can report unavailable forecasts, Unknown risk or unassigned loads.
 - The local API is bound to loopback. Local session identifiers separate demo records. The demonstration is local-only and is not a production-hosted service.
 - Road geometry uses OpenStreetMap contributors' data under ODbL. Weather data uses Open-Meteo under CC BY 4.0 and NOAA NCEI GHCNh observations under CC0. The [data and licensing runbook](docs/data-integration.md) records attribution, hosted-service terms and tile policy. See the [model methodology](docs/intelligence.md) and [roadmap](ROADMAP.md) for assumptions and phase status.
+
+## License
+
+WinterRoute AI's original software and documentation
+are released under the [MIT License](LICENSE).
+
+Copyright (c) 2026 Krish Jena.
+
+Third-party software, datasets and external services
+remain subject to their respective licenses and usage
+terms.
+
+See [Third-Party Notices and Acknowledgements](THIRD_PARTY_NOTICES.md)
+for software credits, data attribution and licensing
+information.

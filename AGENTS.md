@@ -101,7 +101,7 @@ Follow the approved layout as implementation needs arise. Avoid empty scaffoldin
 
 Only consider Phase 6 after all local Phase 5 checks pass and deployment and submission time is protected. Skip optional work if needed. Rank it by judging impact, customer value, feasibility and remaining time. Never sacrifice the MVP or submission quality.
 
-- Intelligence and operations — AI operational copilot, advanced agentic AI, advanced uncertainty modelling, transportation cost estimation, fuel and carbon estimation, advanced fleet optimization, automated weather alerts and downloadable reports.
+- Intelligence and operations — AI operational assistant, advanced agentic AI, advanced uncertainty modelling, transportation cost estimation, fuel and carbon estimation, advanced fleet optimization, automated weather alerts and downloadable reports.
 - Customer experience — personalized feature advisor, modular feature activation, freemium usage limits, customer support chatbot, support tickets, accounts and role-based access, and multilingual support.
 
 Consider AWS Strands Agents, Amazon Bedrock, Amazon S3, Amazon SNS, Amazon EventBridge, Amazon Cognito, AWS Amplify or AWS Step Functions only for justified needs. These services are optional future extensions.
