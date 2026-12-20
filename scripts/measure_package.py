@@ -21,4 +21,4 @@ if total >= 250 * mib:
     raise SystemExit("Lambda uncompressed size limit reached")
 print(f"Remaining before layers: {(250 * mib - total) / mib:.2f} MiB")
 if compressed > 50 * mib:
-    print("Use S3-backed packaging in Phase 7. Direct ZIP upload exceeds 50 MiB.")
+    print("Cloud deployment would require S3-backed packaging. Direct ZIP upload exceeds 50 MiB.")

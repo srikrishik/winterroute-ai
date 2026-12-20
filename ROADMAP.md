@@ -1,18 +1,18 @@
 # WinterRoute AI roadmap
 
-Each phase needs explicit authorization and an evidence-based completion report. Keep the local demo operational. Reserve time for AWS deployment and submission before allocating any optional work.
+Each phase requires explicit authorization and an evidence-based completion report. The demonstration uses the Delhi–Ambala corridor, one hub, three simulated vehicles, eight simulated shipments, five completed winters and one representative route disruption.
 
-| Phase | Outcome and acceptance |
-| --- | --- |
-| Pre-Phase 0 | Verify development tools, registration, access and repository preparation. |
-| 0 | Agree on architecture, constraints and the 17 requirements. Record project instructions in Phase 0.4. |
-| 1 | Build a Python 3.12 Lambda through SAM, check CP-SAT in both environments, verify DynamoDB Local on a shared network and connect a React status page to the local API. |
-| 2 | Choose an Indian highway corridor using verified station, forecast and routing coverage. Validate providers, licensing, caches and simulated business inputs. |
-| 3 | Implement and test historical analysis, segment risk, ETA, routing, departures, fleet assignment, simulation, replanning, comparisons and explanations. |
-| 4 | Integrate the logistics control center, maps, charts, workflows and human review. |
-| 5 | Test all local MVP functionality, failure paths, data provenance, security, documentation and the fallback demonstration. |
-| 6 | Optional enhancements only after local acceptance and only with time for deployment and submission. Skip if necessary. |
-| 7 | Mandatory AWS deployment after local acceptance. Review pricing and limits, obtain explicit approval for potential charges, deploy and verify the frontend, API Gateway, Lambda and DynamoDB. |
-| 8 | Freeze changes, retest both environments, finish documentation and diagrams, disclose AI tools, verify the public repository and YouTube demo under three minutes, and submit before the deadline. |
+| Phase | Status | Outcome and remaining work |
+| --- | --- | --- |
+| Pre-Phase 0 | Complete | Development tools, registration, repository preparation and access checked. |
+| 0 | Complete | Architecture, scope, rules and 17 requirements recorded in [AGENTS.md](AGENTS.md). |
+| 1 | Complete | SAM built and invoked Python Lambda locally. CP-SAT, shared-network DynamoDB Local and the first browser/API check passed. |
+| 2 | Complete | Delhi–Ambala selected. Two OSRM routes, Open-Meteo integration, NOAA station coverage and simulated operations prepared. [Data record](docs/data-integration.md) |
+| 3 | Complete | Weather risk, ETA, optimization, scenario replay, versioned replanning, explanations and comparisons implemented and tested. [Methodology](docs/intelligence.md) |
+| 4 | Complete | Maps, charts, editable rosters, optimization and human review connected to the API. [Workbench record](docs/ui-integration.md) |
+| 5 | Local acceptance recorded | Local AWS workflow, regressions, failure paths and the expired-forecast demo verified. [Local acceptance evidence](docs/mvp-verification.md) |
+| 6 | Skipped | Optional features deferred to preserve deployment and submission time. |
+| 7 | Skipped | Cloud deployment excluded from the final hackathon scope. |
+| 8 | Local preparation underway | Final regression and repository review, README, demo script, screenshot checklist and writeup. Final publication, video verification and event submission require explicit approval. [Submission packet](docs/submission.md) |
 
-The initial demonstration uses one corridor, one hub, three vehicles, eight shipments, approximately five completed winter seasons where available and one tested disruption. These are scenario settings. See [project instructions](AGENTS.md) for full acceptance criteria.
+Requirement 15 is verified locally. Requirement 17 has local testing and documentation evidence. Final regression and submission verification remain open.

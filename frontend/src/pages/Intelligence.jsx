@@ -35,6 +35,8 @@ export function Routes({ shared }) {
   })) ?? [], [eta.data, fallback.data])
   const segment = segments.find(s => s.segment_id === clickedSegment) || segments[0]
   const forecast = useResource(segment && `/data/weather/${segment.segment_id}`, recovery)
+  const stale = segments.some(s => s.intervals.some(interval => interval.weather_source?.freshness === 'stale'))
+  const routeRisk = risk(segments)
   return <>
     <Heading section="INTELLIGENCE" title="Route intelligence" copy="Inspect road alternatives and the forecast expected during each segment." />
     <Panel title="Departure and route" subtitle="Use IST for dispatch planning">
@@ -47,11 +49,12 @@ export function Routes({ shared }) {
     </Panel>
     <div className="dashboard-grid">
       <Panel title={corridor.data?.data?.name || 'Road network'} subtitle="Select a segment on the map or in the list">
-        <Load resource={map} label="roads">{items => <RoadMap roads={items} segments={segments} selected={selected} onSegment={setSegment}/>}</Load>
+        <Load resource={map} label="roads">{items => <RoadMap roads={items} segments={segments} selected={selected}
+          onSegment={setSegment} forecastStatus={stale ? 'stale' : undefined}/>}</Load>
         <RiskLegend/>
       </Panel>
       <div className="side-stack">
-        <Panel title="Journey estimate" action={<Badge tone={risk(segments)}>{risk(segments)}</Badge>}>
+        <Panel title="Journey estimate" action={<Badge tone={stale ? 'moderate' : routeRisk}>{stale ? `Stale forecast · ${routeRisk} risk` : routeRisk}</Badge>}>
           <Load resource={eta} label="ETA">{r => <dl className="details">
             <KeyValue label="Distance">{km(r.distance_m)}</KeyValue><KeyValue label="Baseline">{minutes(r.baseline_s)}</KeyValue>
             <KeyValue label="Adjusted travel">{minutes(r.travel_s)}</KeyValue><KeyValue label="Weather delay">{minutes(r.weather_delay_s)}</KeyValue>

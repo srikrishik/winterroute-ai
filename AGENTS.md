@@ -6,7 +6,7 @@ These instructions apply throughout this repository. Work exclusively on WinterR
 
 - Work only within the phase and scope explicitly authorized by the user. A roadmap, an accepted design or a passing check does not authorize the next phase. Report the outcome and wait for explicit approval at every phase boundary.
 - Keep the approved scope. Explain significant architecture, dependency or technology changes before implementation and obtain authorization for scope changes. Preserve Python as the backend and intelligence language. Keep modules readable, maintainable and reproducible. Avoid unnecessary dependencies, microservices and infrastructure.
-- All 17 MVP requirements are mandatory. Complete the local MVP and pass Phase 5 before optional development. Reserve deployment and submission time first. Cloud deployment is mandatory in Phase 7. Submission is Phase 8.
+- All 17 MVP requirements are mandatory. Complete the local MVP and pass Phase 5 before optional development. Reserve final verification and submission time first. The approved demonstration uses local AWS tooling. Submission is Phase 8.
 - Target ₹0 additional expenditure. Never create potentially chargeable AWS resources without explicit user approval. Approval to start a phase alone does not authorize unspecified costs.
 - Use the existing repository. Never recreate the directory, reinitialize Git or create a replacement repository without explicit authorization. Preserve authentic history and timestamps. Never commit or push without explicit user approval.
 - Use environment variables and appropriate secret management. Never access or expose tokens unnecessarily. Keep credentials, secrets, local environments, raw archives, runtime caches and generated build artifacts out of Git. Keep example configuration free of secrets.
@@ -57,8 +57,8 @@ Tool verification does not prove project dependency compatibility, Lambda execut
 Develop locally first. Keep a small number of Python 3.12 AWS Lambda handlers with shared services and intelligence modules. Core calculations and business decisions run through the AWS-based backend.
 
 - **Frontend** uses React, Vite, Tailwind CSS, Leaflet and Recharts. Send HTTP/JSON requests to Amazon API Gateway-compatible endpoints. Present results and capture human decisions.
-- **Backend** uses AWS SAM CLI to build and invoke Lambda locally. Use Pydantic for input and response validation, HTTPX for external APIs and Boto3 for AWS access. Deploy Lambda behind Amazon API Gateway in Phase 7.
-- **Persistence** uses DynamoDB Local in development and Amazon DynamoDB in the cloud. Connect SAM containers and DynamoDB Local over a shared Docker network using the service hostname. Keep local endpoints explicit and separate from cloud configuration. Store operational records, scenarios, analysis summaries, plan versions, approvals and suitable cache entries. Check item sizes against the 400 KB limit. Keep large geometries and raw archives separate where appropriate.
+- **Backend** uses AWS SAM CLI to build and invoke Lambda locally. Use Pydantic for input and response validation, HTTPX for external APIs and Boto3 for AWS access. Use API Gateway-compatible endpoints through SAM Local.
+- **Persistence** uses DynamoDB Local for the hackathon demonstration. Connect SAM containers and DynamoDB Local over a shared Docker network using the service hostname. Keep local endpoints explicit and separate from cloud configuration. Store operational records, scenarios, analysis summaries, plan versions, approvals and suitable cache entries. Check item sizes against the 400 KB limit. Keep large geometries and raw archives separate where appropriate.
 - **Data** uses OpenStreetMap, OSRM, GeoJSON, Open-Meteo and NOAA GHCNh observations, including the AWS Open Data Registry where appropriate. Use Shapely only if justified. Prepare historical statistics separately with Pandas and NumPy. Serve compact processed results without repeatedly ingesting archives in interactive requests.
 - **Optimization** uses Google OR-Tools and conventional mathematical optimization. CP-SAT is provisional pending feasibility testing. Use deterministic explanations. No paid generative AI dependency is required.
 - **Testing and packaging** use Pytest, integration tests, browser workflow verification, native Docker and SAM. Test compiled dependencies inside the Lambda runtime early. Measure ZIP size including dependencies and layers. Use container-image packaging only if necessary after explaining the decision.
@@ -93,9 +93,9 @@ Follow the approved layout as implementation needs arise. Avoid empty scaffoldin
 12. **Historical or hypothetical scenario simulation.** Replay suitable historical observations or apply clearly labelled hypothetical disruptions. Keep scenarios separate from live data. Make runs reproducible and show the resulting changes.
 13. **Baseline versus optimized performance comparison.** Evaluate the original and proposed plans against the same shipment set, weather inputs, model assumptions and constraints. Calculate journey duration, weather exposure, estimated on-time deliveries, expected lateness, fleet utilization, route distance, unassigned shipments and optimization computation time. Expose existing violations and soft lateness separately. Never hide dropped deliveries or claim gains when results are unchanged or worse.
 14. **Explainable recommendations.** Generate deterministic, rule-based explanations tied to actual calculations, weather conditions, evaluated alternatives, binding constraints and trade-offs. Show why a route, departure or allocation was selected and why alternatives were rejected.
-15. **Functional AWS integration and mandatory final cloud deployment.** Prove real local SAM Lambda invocation, frontend/API communication and DynamoDB Local reads and writes. After the local application passes testing, deploy the functional frontend, backend and database to AWS in Phase 7. Verify actual cloud execution, integration, security and the complete workflow. Document and demonstrate AWS usage. Label local emulation accurately. Local success alone cannot close this requirement.
+15. **Functional AWS integration.** Verify actual local SAM Lambda invocation, frontend/API communication and DynamoDB Local reads and writes. Document and demonstrate the AWS workflow. Label local emulation accurately.
 16. **Reliability, validation and security.** Validate inputs and provider responses, protect secrets, use secure configuration, handle timeouts, quotas, missing values, stale information and external failures explicitly. Cache responsibly with source, retrieval time and freshness. Provide useful errors, permitted fallbacks and attribution. Clearly distinguish observed, forecast, modelled, cached, simulated, estimated and unknown information. Preserve the original data type when serving cached results.
-17. **Testing, documentation and hackathon submission.** Complete automated unit and integration tests, end-to-end verification, reproducible documentation, architecture diagrams, dataset and licence records, methodology and assumptions, demonstration materials and final submission. Prepare local evidence by Phase 5, add deployed evidence in Phase 7 and finish submission in Phase 8.
+17. **Testing, documentation and hackathon submission.** Complete automated unit and integration tests, end-to-end verification, reproducible documentation, architecture diagrams, dataset and licence records, methodology and assumptions, demonstration materials and final submission. Prepare local evidence by Phase 5 and finish submission in Phase 8.
 
 ## Optional enhancements and commercial direction
 
@@ -104,7 +104,7 @@ Only consider Phase 6 after all local Phase 5 checks pass and deployment and sub
 - Intelligence and operations — AI operational copilot, advanced agentic AI, advanced uncertainty modelling, transportation cost estimation, fuel and carbon estimation, advanced fleet optimization, automated weather alerts and downloadable reports.
 - Customer experience — personalized feature advisor, modular feature activation, freemium usage limits, customer support chatbot, support tickets, accounts and role-based access, and multilingual support.
 
-Consider AWS Strands Agents, Amazon Bedrock, Amazon S3, Amazon SNS, Amazon EventBridge, Amazon Cognito, AWS Amplify or AWS Step Functions only for justified needs. These service choices do not make cloud deployment optional.
+Consider AWS Strands Agents, Amazon Bedrock, Amazon S3, Amazon SNS, Amazon EventBridge, Amazon Cognito, AWS Amplify or AWS Step Functions only for justified needs. These services are optional future extensions.
 
 Longer term, extend access to retailers, shop owners, manufacturers, brands, distributors, wholesalers, e-commerce businesses and larger carriers. Recommend features from business type, fleet size, operational needs, geography, transportation frequency and budget. Explain which capabilities are unnecessary. Offer useful limited free access, modular activation and affordable subscriptions. Determine pricing and limits through customer research.
 
@@ -112,7 +112,7 @@ A chatbot may handle minor issues and direct complex cases to human support via 
 
 ## Roadmap and acceptance criteria
 
-Evaluate each phase against demonstrated results. Track the local portions of requirements 15 and 17 at Phase 5 and retain their cloud and submission obligations through Phases 7 and 8. After local acceptance, the user may authorize Phase 6 or skip it and authorize Phase 7. Full project completion requires the later milestones.
+Evaluate each phase against demonstrated results. Track requirements 15 and 17 through local acceptance and final submission. Optional enhancements and cloud deployment may be skipped. Final completion requires Phase 8 verification and submission.
 
 ### Pre-Phase 0 — Environment and repository preparation
 
@@ -140,22 +140,19 @@ Demonstrate the complete workflow through the UI. Verify interactive maps, both 
 
 ### Phase 5 — Local MVP completion and testing
 
-Review local evidence for all 17 requirements. Run automated, integration and end-to-end tests. Verify local AWS execution, optimization constraints, unavailable data, external failures and infeasible cases. Review security, licences and attribution. Resolve critical defects. Prepare documentation, diagrams and demo materials. Rehearse the full local workflow and verify a clearly labelled, permitted cached fallback. Keep outstanding cloud and submission checks explicit.
+Review local evidence for all 17 requirements. Run automated, integration and end-to-end tests. Verify local AWS execution, optimization constraints, unavailable data, external failures and infeasible cases. Review security, licences and attribution. Resolve critical defects. Prepare documentation, diagrams and demo materials. Rehearse the full local workflow and verify a clearly labelled, permitted cached fallback. Keep outstanding submission checks explicit.
 
 ### Phase 6 — Optional enhancements, only if time permits
 
-Require Phase 5 acceptance, explicit authorization, demonstrable value and sufficient remaining time for Phases 7 and 8. Regression-test any additions locally and resolve regressions before deployment. Record a skip when time is insufficient. Never advance automatically.
+Require Phase 5 acceptance, explicit authorization, demonstrable value and sufficient remaining time for Phase 8. Regression-test any additions locally and resolve regressions before deployment. Record a skip when time is insufficient. Never advance automatically.
 
-### Phase 7 — Mandatory AWS cloud deployment and verification
+### Phase 7 — Optional AWS cloud deployment
 
-- Start only with a functional, tested local application and explicit Phase 7 authorization. Maintain a working local demo throughout.
-- Before provisioning, verify the intended account, region, authentication, current service pricing, credits, quotas, package limits and potential charges. Estimate usage and cost, explain risks and cleanup, and obtain explicit user approval for potentially chargeable resources. Never assume credits guarantee ₹0. If blocked, report the blocker and keep cloud acceptance open.
-- Deploy the Python Lambda backend behind Amazon API Gateway, Amazon DynamoDB and the working frontend on appropriate AWS hosting. Select hosting based on verified cost, security and suitability. Separate local and deployed endpoints, data and configuration.
-- Verify the deployed UI reaches the deployed API, Lambda executes, database writes persist and reads return expected results. Check permissions, secret handling, HTTPS, allowed origins and failure responses. Run the full demonstration including replanning and approval against cloud services. Record evidence, deployed architecture, configuration, costs and limitations without secrets. Recheck the local fallback.
+Skipped for the hackathon scope. Preserve the verified local AWS demonstration.
 
 ### Phase 8 — Final testing, documentation and hackathon submission
 
-Freeze features. Run final regressions on the deployed application and local fallback. Review repository contents, authentic history and public access. Complete the README, setup and deployment instructions, diagrams, research, datasets, licences, assumptions, limitations, writeup, tool disclosures and video. Verify all 17 requirements and signed-out access to submission links. Obtain authorization for commits, pushes, external publication and submission. Submit before the deadline and verify the result.
+Freeze features. Run final regressions on the local application. Review repository contents, authentic history and public access. Complete the README, setup and deployment instructions, diagrams, research, datasets, licences, assumptions, limitations, writeup, tool disclosures and video. Verify all 17 requirements and signed-out access to submission links. Obtain authorization for commits, pushes, external publication and submission. Submit before the deadline and verify the result.
 
 ## Technical risks and verification plan
 
@@ -164,12 +161,12 @@ Treat these as open until supported by evidence. Preserve the reason for any fal
 | Phase | Risk and verification |
 | --- | --- |
 | 1 | Verify NVM in non-interactive shells, Docker socket access, SAM interoperability and DynamoDB container DNS and connectivity. A container's localhost refers to itself. |
-| 1, 3, 7 | Verify Python 3.12 Linux x86_64 wheels and native dependencies in Lambda, including OR-Tools, NumPy, Pandas and Protobuf compatibility where used. Measure package size, memory and execution time. Check current Lambda and API limits. Layers count toward the ZIP limit. Recheck in the deployed runtime. |
+| 1, 3 | Verify Python 3.12 Linux x86_64 wheels and native dependencies in Lambda, including OR-Tools, NumPy, Pandas and Protobuf compatibility where used. Measure package size, memory and execution time. Check current Lambda and API limits. Layers count toward the ZIP limit.  |
 | 2, 5 | Verify NOAA access, station proximity, hourly visibility coverage, missing values and quality flags. Check actual observations before inferring coverage from a station listing. Credit NOAA and label derived statistics. |
-| 2, 5, 7 | Verify actual alternatives and forecast availability. Respect the selected OSRM provider's terms, including the public demo limit of one request per second and no heavy use. Check Open-Meteo quotas, non-commercial eligibility and attribution before use. Recheck terms for cloud and commercial use. Preserve OpenStreetMap attribution and ODbL obligations. Never bulk-download or prefetch standard public map tiles for offline use. |
+| 2, 5 | Verify actual alternatives and forecast availability. Respect the selected OSRM provider's terms, including the public demo limit of one request per second and no heavy use. Check Open-Meteo quotas, non-commercial eligibility and attribution before use. Recheck terms for cloud and commercial use. Preserve OpenStreetMap attribution and ODbL obligations. Never bulk-download or prefetch standard public map tiles for offline use. |
 | 3, 5 | Validate sampling resolution, geographic and time alignment, speed assumptions and sensitivity. Review applicable research such as [Pandit and Budhkar on fog and free-flow speeds](https://doi.org/10.26552/com.C.2025.019). Document transfer limitations. Check solver performance, hard and soft constraints, baseline fairness and uncertainty. |
-| 5, 7, 8 | Test provider outages, cached demonstration integrity, local fallback, deployed security, authentication, service limits, cost exposure and complete workflow reliability. |
-| Every phase | Reassess remaining time. Aim for foundation and data work Dec 17, engines Dec 18, integration and rehearsal Dec 19, then final verification and submission Dec 20. This schedule is provisional. Bring deployment preparation and testing forward within authorized phases as needed. Protect a dedicated Phase 7 window plus the planned final 6–8 hours for submission readiness, recording, upload and verification. Skip optional work first. |
+| 5, 8 | Test provider outages, cached demonstration integrity, local security, service limits and complete workflow reliability. |
+| Every phase | Reassess remaining time. Aim for foundation and data work Dec 17, engines Dec 18, integration and rehearsal Dec 19, then final verification and submission Dec 20. This schedule is provisional. Bring deployment preparation and testing forward within authorized phases as needed. Protect sufficient time for submission readiness, recording, upload and verification. Skip optional work first. |
 
 Reference documentation for rechecking provider policies and service limits includes [NOAA GHCNh](https://www.ncei.noaa.gov/products/global-historical-climatology-network-hourly), [AWS Open Data](https://registry.opendata.aws/noaa-ghcnh/), [Open-Meteo terms](https://open-meteo.com/en/terms), [OSRM routing policy](https://routing.openstreetmap.de/about.html), [OSM licensing](https://www.openstreetmap.org/copyright), [OSM tile policy](https://operations.osmfoundation.org/policies/tiles/), [Lambda quotas](https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html) and [DynamoDB constraints](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Constraints.html).
 
@@ -177,7 +174,7 @@ Reference documentation for rechecking provider policies and service limits incl
 
 Follow the [Winter Hacks overview](https://www.wemakedevs.org/aws/winter) and [official rules](https://www.wemakedevs.org/aws/winter/rules). Development runs from December 17, 2026 at 8:00 AM IST through the end of Sunday, December 20, 2026 at midnight IST. Finish and submit early. Preserve genuine event-window work. The user confirmed registration, AWS Builder Center student verification and event check-in at Phase 0.4.
 
-The organizers accept functional local AWS tooling. WinterRoute AI additionally requires verified AWS cloud deployment. Show how AWS actually runs the application in the video. Judges see the submitted demonstration, so show tested functionality and measured outcomes.
+The project demonstrates functional local AWS tooling. It does not claim verified cloud deployment. Show how AWS actually runs the application in the video. Judges see the submitted demonstration, so show tested functionality and measured outcomes.
 
 Submit one entry through the event form with the public GitHub repository, a short writeup covering the problem, build and AWS integration, and a public or unlisted YouTube video **under three minutes**. Disclose OpenAI Codex and every other AI coding tool used in the writeup. Credit third-party work and verify permitted use. Check links while signed out.
 

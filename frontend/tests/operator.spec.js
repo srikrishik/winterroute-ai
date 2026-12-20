@@ -236,3 +236,20 @@ test('mobile layout and real request retry', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Open navigation' })).toHaveAttribute('aria-expanded', 'false')
   await page.screenshot({ path: 'test-results/phase4-mobile.png', fullPage: true, animations: 'disabled' })
 })
+
+test('route intelligence labels stale weather and neutralizes its map overlay', async ({ page }) => {
+  await page.route('https://tile.openstreetmap.org/**', route => route.abort())
+  await page.route('**/api/intelligence/routes/*/eta', async route => {
+    const response = await route.fetch()
+    const result = await response.json()
+    expect(response.ok()).toBe(true)
+    expect(result.segments[0].intervals).not.toHaveLength(0)
+    for (const segment of result.segments) {
+      for (const interval of segment.intervals) interval.weather_source.freshness = 'stale'
+    }
+    await route.fulfill({ response, json: result })
+  })
+  await page.goto('/?session=stale-route-check#routes')
+  await expect(page.getByText(/^Stale forecast · .* risk$/)).toBeVisible()
+  await expect(page.locator('.leaflet-overlay-pane path[stroke="#8698af"]').first()).toBeVisible()
+})

@@ -48,11 +48,11 @@ Set `PLAYWRIGHT_PORT=5174` to start an isolated Vite test server when the usual 
 
 - Python regression passed 81 tests in 24.45 seconds on the final source. An independent run passed the same 81 tests in 10.63 seconds. `pip check` reported no broken requirements. SAM validation and linting passed. The container build took 5 minutes 27 seconds and Vite reported a successful production build in 1 minute 43 seconds.
 - All four Chromium tests passed in 3.2 minutes. The tests covered health and retry, the operator workflow, cached fallback with external requests blocked, and mobile layout. The log is `.cache/phase5-final-chromium.log`.
-- The initial 25-second local invocation returned HTTP 502 on a freshly created container. With eager container startup and the 45-second local timeout, the final first solver invocation returned HTTP 200 in 37.46 seconds end to end, with 34.45 seconds reported by the runtime. The repeat took 1.08 seconds end to end, with 0.88 seconds reported by the runtime. These measurements are from SAM and WSL. Cloud measurements belong to Phase 7.
+- The initial 25-second local invocation returned HTTP 502 on a freshly created container. With eager container startup and the 45-second local timeout, the final first solver invocation returned HTTP 200 in 37.46 seconds end to end, with 34.45 seconds reported by the runtime. The repeat took 1.08 seconds end to end, with 0.88 seconds reported by the runtime. These measurements are from SAM and WSL.
 - On prepared snapshot `a0c752fd34bdaf4e39758761`, the local API returned two routes and 18,454 historical station-hours. It enforced acknowledgement for the stale forecast and returned 409 for stale approvals and edits to a locked trip. The favorable scenario assigned all eight shipments at 86.25% utilization in both plans, with all eight modeled on time. Under the defined disruption, the optimizer assigned all eight using the remaining route. With missing forecast data it assigned zero.
 - On archived snapshot `56d688265a19b8b2fd35eecf`, both route forecast responses reported `snapshot_expired`. Route geometry and historical data were available from the isolated local database. The offline solver returned HTTP 200 in 14.54 seconds end to end. Deterministic timeout, HTTP 503, malformed response and null-measurement tests checked that failed refreshes preserve the active publication. The integration log is `.cache/phase5-final-integration.log`.
 - On the disposable DynamoDB instance, a refresh with zero usable forecasts preserved the active archived snapshot. The capture-only fallback then activated snapshot `31e087e7ce33be18552983ac` with 44 records, two routes and 18,454 observed station-hours. The previous version remained readable. The log is `.cache/phase5-final-publication.log`.
-- The Python 3.12 x86_64 Lambda build measured 219,542,518 bytes uncompressed (209.37 MiB) and 81,642,458 bytes zipped (77.86 MiB). That leaves 40.63 MiB under the total uncompressed limit. Plan S3-backed ZIP transport in Phase 7 because the ZIP exceeds the direct upload limit. The log is `.cache/phase5-final-package.log`. [Lambda package quotas](https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html)
+- The Python 3.12 x86_64 Lambda build measured 219,542,518 bytes uncompressed (209.37 MiB) and 81,642,458 bytes zipped (77.86 MiB). That leaves 40.63 MiB under the total uncompressed limit. The ZIP exceeds the direct Lambda upload limit; this does not affect local SAM execution. The log is `.cache/phase5-final-package.log`. [Lambda package quotas](https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html)
 
 ## Workbench handoff on 19 December 2026
 
@@ -83,3 +83,19 @@ Set `PLAYWRIGHT_PORT=5174` to start an isolated Vite test server when the usual 
 | 15 | AWS integration and deployment | Actual local Lambda and DynamoDB reads and writes verified through SAM and Vite. AWS hosting, API Gateway, Lambda, DynamoDB and cloud end-to-end verification remain mandatory in Phase 7 |
 | 16 | Reliability, validation and security | Provider failure and expiry checks, atomic snapshot activation, local scopes and validation, local-only state changes and credential exclusions |
 | 17 | Testing, documentation and submission | Local regressions, runbooks, diagram, attribution and local rehearsal. Deployed evidence remains open in Phase 7. Final regression, writeup, AI disclosure, video and verified submission remain open in Phase 8 |
+
+## Final local regression verification — December 20, 2026
+
+- Python dependency check: passed.
+- Backend regression tests: 81 passed.
+- Frontend production build: passed.
+- AWS SAM template validation and container build: passed.
+- Local Lambda API and DynamoDB Local connectivity: verified.
+- Live routing: two Delhi–Ambala routes available.
+- Live forecast: 25/25 locations available, 72 hourly samples per location.
+- Missing hourly visibility values: zero.
+- Historical weather: 18,454 station-hours.
+- Playwright: four passed, one skipped.
+- The isolated expired-weather fallback test was not rerun in the final browser suite.
+- Complete operator workflow, mobile retry, health recovery and stale weather visualization passed.
+- Final deployment scope: local AWS SAM demonstration.

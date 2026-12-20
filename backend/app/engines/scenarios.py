@@ -2,6 +2,7 @@
 
 from copy import deepcopy
 from datetime import datetime, timedelta
+from functools import cache
 
 from app.engines.historical import REPLAY_RADIUS_KM, REPLAY_MAX_AGE_HOURS, distance_km
 from app.services.corridor_data import with_freshness
@@ -9,6 +10,11 @@ from app.services.corridor_data import with_freshness
 
 def live_weather(records, now):
     index = {}
+
+    @cache
+    def hour_offsets(stamps):
+        return {datetime.fromisoformat(stamp): offset for offset, stamp in enumerate(stamps)}
+
     for key, raw in records.items():
         item = with_freshness(raw, now=now)
         hourly = item.get("hourly")
@@ -22,13 +28,20 @@ def live_weather(records, now):
         provenance["expires_at"] = min(
             retrieved + timedelta(seconds=item["stale_limit_s"]), datetime.fromisoformat(hourly["time"][-1]),
         ).isoformat()
-        for n, stamp in enumerate(hourly["time"]):
-            index[key, datetime.fromisoformat(stamp)] = {
-                **provenance, "data_type": "forecast", **{key: series[n] for key, series in values.items()},
-            }
+        index[key] = (hour_offsets(tuple(hourly["time"])), provenance, values)
+
+    @cache
+    def sample(key, hour):
+        record = index.get(key)
+        if record is not None:
+            offsets, provenance, values = record
+            if hour in offsets:
+                offset = offsets[hour]
+                return {**provenance, "data_type": "forecast", **{name: series[offset] for name, series in values.items()}}
+        return {"data_type": "unavailable", "freshness": "unavailable"}
 
     def lookup(segment, hour):
-        return index.get((segment["weather_id"], hour), {"data_type": "unavailable", "freshness": "unavailable"})
+        return sample(segment["weather_id"], hour)
 
     return lookup
 
